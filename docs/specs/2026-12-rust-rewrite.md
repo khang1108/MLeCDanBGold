@@ -288,6 +288,14 @@ the focus event ranks frames by `C_e(f) = P_e(f) + Q_e(f) − S[v,e,f]`, keeps u
 adaptive exclusion window bounded by neighbours and `r_max = 8000 ms`.
 Undo is the frontend dropping the last constraint and calling again.
 
+Statuses: `ok`, `contradictory_conditions` (also returned when anchored events
+`i < j` sit on frames `p_j − p_i < j − i`, or when an interval is malformed),
+`no_indexed_frames`, `no_valid_path`; any status other than `ok` is a refusal.
+Reject on a single frame excludes its rejection cell — from just after the
+midpoint to the previous distinct timestamp to the midpoint with the next
+(`trail::rejection_cell`); Reject on an alternative excludes its
+`exclusion_window`.
+
 ### 5.5 Query Hypothesis
 
 `/hypothesis` calls the LLM (`/v1/chat/completions`, JSON output) to propose an
@@ -296,6 +304,11 @@ server verifies fragments against the source text and falls back to a single
 event equal to the whole query when grounding fails. Stateless: edits (split,
 merge, reorder, rewrite, reference images), previews, revisions and undo are
 frontend state.
+
+`grounded` is true only for verified LLM fragments; offsets are Unicode code
+points. `[models.llm]` is optional — without it the whole-query fallback is
+returned. Not ported: query-language detection and the scoped/global rewrite
+prompts.
 
 ---
 
@@ -356,6 +369,10 @@ Current Python defaults to carry over as named constants:
 | `DEFAULT_ALT_MIN_SEPARATION_MS` (`Δ_alt`) | `5000` | `EventTrailSettings.mode_min_separation_ms` |
 | `DEFAULT_ALT_MAX_RADIUS_MS` (`r_max`) | `8000` | `EventTrailSettings.mode_max_radius_ms` |
 | `DEFAULT_MAX_SNAPSHOTS` | `64` | `EventTrailSettings.max_snapshots` |
+
+`K_alt`/`Δ_alt`/`r_max` are configured in `[trail]` as
+`alternatives`/`min_separation_ms`/`max_radius_ms`; `DEFAULT_MAX_SNAPSHOTS` in
+`[snapshots] max_snapshots`. No snapshot TTL (Python's 900 s TTL is dropped).
 
 The implementer re-reads `src/hcmai/common/config.py` for any further default
 the ported code needs; nothing is invented.
@@ -444,8 +461,8 @@ coexist.
 | 0 | Rewrite `AGENTS.md` for the Rust system (drop HCMAI/BTC, `frame_idx`, OCR/Objects, Python venv/docstring rules; add rustdoc and no-ghost-number rules, new identity). Write `docs/specs/baseline.json` (see §12). Create the crate skeleton, `shi.toml.example`. | `.clangd`, `serving.sh` |
 | 1 | `models/`, `ingest/`, `store/` — `shi ingest all` works on a small video folder. | `offline/`; `llm/` lost its offline-backed routes (OCR, caption, objects, transcripts) so it no longer imports `offline/` |
 | 2 | `score/`, `decode/` — golden fixtures generated first, then ported. `shi search` runs the whole retrieval from the CLI. | — (`src/hcmai/retrieval/` and `src/hcmai/temporal/` move to step 4: `event_trail`, `kis`, orchestration and `llm/` import them, and step 3's fixtures need them) |
-| 3 | `trail/`, `hypothesis/`, `snapshot.rs` — fixtures first. | `src/hcmai/event_trail/`, `src/hcmai/kis/` |
-| 4 | `api/`, `dres.rs`, frontend adapted to the new API. | `src/hcmai/retrieval/`, `src/hcmai/temporal/`, rest of `src/hcmai/`, `llm/`, `configs/`, `pyproject.toml`, `uv.lock`, `pyrightconfig.json` |
+| 3 | `trail/`, `hypothesis/`, `snapshot.rs` — fixtures first. | — (`src/hcmai/event_trail/` and `src/hcmai/kis/` move to step 4: the Python `api/` and `orchestration/` import them until the Rust API replaces them) |
+| 4 | `api/`, `dres.rs`, frontend adapted to the new API. | `src/hcmai/event_trail/`, `src/hcmai/kis/`, `src/hcmai/retrieval/`, `src/hcmai/temporal/`, rest of `src/hcmai/`, `llm/`, `configs/`, `pyproject.toml`, `uv.lock`, `pyrightconfig.json` |
 | 5 | `shi eval`: video recall@k and frame/timestamp hit rate on a query set with ground truth. | — |
 
 Phase 2 (optimization toward winning) starts only after step 5.
