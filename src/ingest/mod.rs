@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::http::ModelError;
 
+/// Chunked ASR transcription step.
+pub mod asr;
 pub mod jsonl;
 /// Uniform keyframe extraction using source timestamps.
 pub mod keyframes;
