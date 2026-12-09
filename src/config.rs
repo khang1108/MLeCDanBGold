@@ -85,6 +85,9 @@ pub struct Config {
     /// LanceDB index tunables (`[store]`), all optional.
     #[serde(default)]
     pub store: crate::store::StoreConfig,
+    /// Retrieval tunables (`[search]`), all optional.
+    #[serde(default)]
+    pub search: crate::search::SearchConfig,
 }
 
 fn default_artifacts_root() -> PathBuf {
@@ -171,5 +174,15 @@ api_key_env = "SHI_ASR_KEY"
             config.ingest.caption_prompt,
             crate::ingest::DEFAULT_CAPTION_PROMPT
         );
+    }
+
+    #[test]
+    fn search_section_is_optional_and_overridable() {
+        let config = Config::from_toml(MINIMAL).unwrap();
+        assert_eq!(config.search, crate::search::SearchConfig::default());
+
+        let text = format!("{MINIMAL}\n[search.decode]\ntop_paths = 5\n");
+        let config = Config::from_toml(&text).unwrap();
+        assert_eq!(config.search.decode.top_paths, 5);
     }
 }

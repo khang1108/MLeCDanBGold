@@ -12,6 +12,7 @@ pub mod ingest;
 pub mod models;
 pub mod paths;
 pub mod score;
+pub mod search;
 pub mod store;
 
 #[cfg(test)]

@@ -38,3 +38,37 @@ model = "openai/whisper-large-v3"
 # hnsw_ef_construction = 300
 # search_ef = 256
 # search_nprobes = 20
+#
+# [search.tier1]
+# top_k = 100                # hits per (event, channel)
+# rrf_k = 60.0
+# max_candidate_videos = 50
+#
+# [search.fusion]
+# visual_boost = 1.4
+# speech_boost = 5.0
+#
+# [search.fusion.weights]
+# visual_dense = 0.35
+# context_dense = 0.35
+# visual_image = 0.35
+# asr_dense = 0.08
+# bm25_context = 0.10
+# bm25_asr = 0.06
+#
+# [search.fusion.calibration]
+# q_low = 0.05
+# q_high = 1.0
+# top_fraction = 0.01
+# top_k_max = 128
+# eps = 1e-6
+#
+# [search.decode]
+# lambda_gap_per_ms = 1e-5
+# event_power = 1.0
+# top_paths = 20
+# paths_per_video = 1
+# path_min_separation_ms = 0
+#
+# [search]
+# asr_projection_max_gap_ms = 5000
