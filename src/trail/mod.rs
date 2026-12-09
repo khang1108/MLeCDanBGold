@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::decode::dp::{align, DecodeConfig, DecodeError};
 use crate::search::{SearchPath, VideoEvidence};
-use alternatives::Alternative;
+use alternatives::{alternatives, Alternative, TrailConfig};
 use constraints::{build_mask, Conditions, DomainStatus, Interval};
 
 /// The decoder returns only the best path under constraints.
@@ -235,6 +235,34 @@ pub fn decode(
     })
 }
 
+/// One `/trail/decode` step: the constrained path, plus alternatives for
+/// `focus_event` (marked against that path) when a focus is given.
+pub fn run(
+    video: &VideoEvidence,
+    constraints: &Constraints,
+    decode_cfg: &DecodeConfig,
+    trail_cfg: &TrailConfig,
+    focus_event: Option<usize>,
+) -> Result<TrailResult, TrailError> {
+    let outcome = decode(video, constraints, decode_cfg)?;
+    let alternatives = match focus_event {
+        Some(focus) => alternatives(
+            video,
+            constraints,
+            decode_cfg,
+            trail_cfg,
+            focus,
+            outcome.path.as_ref().map(|p| p.timestamps_ms.as_slice()),
+        )?,
+        None => Vec::new(),
+    };
+    Ok(TrailResult {
+        status: outcome.status,
+        path: outcome.path,
+        alternatives,
+    })
+}
+
 /// Interval a Reject on `frame_id` excludes: from just after the midpoint to
 /// the previous distinct timestamp, to the midpoint with the next one. The
 /// first and last frames extend to the video's ends.
@@ -263,7 +291,7 @@ pub fn rejection_cell(video: &VideoEvidence, frame_id: &str) -> Result<Interval,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_util::{assert_close_f64, i64s, load_in, matrix, PLAN3_DIR};
     use serde_json::Value;
