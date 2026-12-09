@@ -85,7 +85,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src", "."]
-include = ["hcmai*", "llm*", "offline*"]
+include = ["hcmai*", "llm*"]
 
 [dependency-groups]
 dev = [
