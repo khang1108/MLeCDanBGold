@@ -21,6 +21,13 @@ base_url = "http://localhost:8001/v1"
 model = "openai/whisper-large-v3"
 # api_key_env = "SHI_TRANSCRIBE_API_KEY"
 
+# [models.llm]             # optional chat LLM for Query Hypothesis (OpenAI-compatible,
+# base_url = "http://localhost:8002/v1"   # must support response_format json_schema)
+# model = "Qwen/Qwen3-8B"
+
+# [hypothesis]
+# enable_thinking = false  # Qwen3: skip thinking so the JSON fits max_tokens
+
 # --- Optional overrides (defaults live as DEFAULT_* constants in the code) ---
 # [ingest]
 # keyframe_interval_ms = 1000

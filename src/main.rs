@@ -1,5 +1,5 @@
 //! `shi` command-line entry point: parses arguments, loads `shi.toml`, and
-//! dispatches to offline ingestion and search. Serving is added in a later plan.
+//! dispatches to offline ingestion, search and query hypothesis. Serving is added in a later plan.
 
 use std::path::{Path, PathBuf};
 
@@ -7,6 +7,7 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use serde_json::json;
 use shi::config::{Config, DEFAULT_CONFIG_PATH};
+use shi::hypothesis::hypothesize;
 use shi::ingest::{self, manifest::record_step};
 use shi::models::http::ModelHttp;
 use shi::paths::CollectionPaths;
@@ -40,6 +41,11 @@ enum Command {
         /// Paths to print (overrides `[search.decode].top_paths`).
         #[arg(long)]
         top: Option<usize>,
+    },
+    /// Decompose a query into ordered events with the LLM and print them as JSON.
+    Hypothesis {
+        #[arg(long)]
+        query: String,
     },
     /// Print the parsed configuration (debugging aid).
     Config,
@@ -110,6 +116,7 @@ async fn main() -> anyhow::Result<()> {
             events,
             top,
         } => run_search(&config, &collection, events, top).await?,
+        Command::Hypothesis { query } => run_hypothesis(&config, &query).await?,
     }
     Ok(())
 }
@@ -189,6 +196,15 @@ async fn run_search(
     )
     .await?;
     println!("{}", serde_json::to_string_pretty(&result.paths)?);
+    Ok(())
+}
+
+/// Query Hypothesis from the command line (whole-query fallback without `[models.llm]`).
+async fn run_hypothesis(config: &Config, query: &str) -> anyhow::Result<()> {
+    let http = ModelHttp::new();
+    let hypothesis =
+        hypothesize(&http, config.models.llm.as_ref(), query, &config.hypothesis).await?;
+    println!("{}", serde_json::to_string_pretty(&hypothesis)?);
     Ok(())
 }
 

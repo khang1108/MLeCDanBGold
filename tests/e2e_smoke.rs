@@ -93,3 +93,31 @@ async fn ingest_pipeline_end_to_end() {
     assert_eq!(result.paths[0].video_id, "clip");
     println!("search: {:#?}", result.paths);
 }
+
+#[tokio::test]
+#[ignore]
+async fn hypothesis_against_live_llm() {
+    let config_path =
+        std::env::var(CONFIG_ENV).expect("set SHI_E2E_CONFIG to a shi.toml with live endpoints");
+    let config = Config::load(std::path::Path::new(&config_path)).unwrap();
+    let endpoint = config
+        .models
+        .llm
+        .as_ref()
+        .expect("[models.llm] is required for this test");
+    let query = "A man walks into a kitchen, then he opens the fridge.";
+    let hypothesis =
+        shi::hypothesis::hypothesize(&ModelHttp::new(), Some(endpoint), query, &config.hypothesis)
+            .await
+            .unwrap();
+    println!("{hypothesis:#?}");
+    assert!(!hypothesis.events.is_empty());
+    for event in &hypothesis.events {
+        let span: String = query
+            .chars()
+            .skip(event.start_char)
+            .take(event.end_char - event.start_char)
+            .collect();
+        assert_eq!(span, event.text, "offsets must point at the event text");
+    }
+}

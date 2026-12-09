@@ -58,7 +58,7 @@ impl Endpoint {
     }
 }
 
-/// Endpoints of the separately hosted models used by ingestion.
+/// Endpoints of the separately hosted models used by ingestion and serving.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ModelsConfig {
     /// VLM producing FrameContext descriptions (Qwen3-VL).
@@ -69,6 +69,10 @@ pub struct ModelsConfig {
     pub text_embed: Endpoint,
     /// Speech-to-text model returning segment timestamps (Whisper-compatible).
     pub transcribe: Endpoint,
+    /// Chat LLM for Query Hypothesis decomposition. Optional: without it,
+    /// `/hypothesis` returns the whole query as one event.
+    #[serde(default)]
+    pub llm: Option<Endpoint>,
 }
 
 /// Whole-program configuration.
@@ -94,6 +98,9 @@ pub struct Config {
     /// Evidence Snapshot tunables (`[snapshots]`), all optional.
     #[serde(default)]
     pub snapshots: crate::snapshot::SnapshotConfig,
+    /// Query Hypothesis tunables (`[hypothesis]`), all optional.
+    #[serde(default)]
+    pub hypothesis: crate::hypothesis::HypothesisConfig,
 }
 
 fn default_artifacts_root() -> PathBuf {
@@ -213,5 +220,18 @@ api_key_env = "SHI_ASR_KEY"
             crate::trail::alternatives::DEFAULT_ALT_MAX_RADIUS_MS
         );
         assert_eq!(config.snapshots.max_snapshots, 8);
+
+        assert!(config.models.llm.is_none());
+        let text = format!(
+            "{MINIMAL}\n[models.llm]\nbase_url = \"http://gpu:8002/v1\"\nmodel = \"Qwen/Qwen3-8B\"\n\
+             [hypothesis]\nenable_thinking = false\n"
+        );
+        let config = Config::from_toml(&text).unwrap();
+        assert_eq!(config.models.llm.unwrap().model, "Qwen/Qwen3-8B");
+        assert_eq!(config.hypothesis.enable_thinking, Some(false));
+        assert_eq!(
+            config.hypothesis.max_tokens,
+            crate::hypothesis::decompose::DEFAULT_HYPOTHESIS_MAX_TOKENS
+        );
     }
 }
