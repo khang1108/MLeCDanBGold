@@ -14,7 +14,11 @@ use serde::{Deserialize, Serialize};
 use crate::models::http::ModelError;
 
 pub mod jsonl;
+/// Uniform keyframe extraction using source timestamps.
+pub mod keyframes;
 pub mod manifest;
+/// Shared media subprocess helpers.
+pub mod media;
 pub mod records;
 
 /// Uniform keyframe sampling interval (spec §4.2).
