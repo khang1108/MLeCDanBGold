@@ -79,6 +79,9 @@ pub struct Config {
     pub artifacts_root: PathBuf,
     /// Model endpoints.
     pub models: ModelsConfig,
+    /// Ingest tunables (`[ingest]`), all optional.
+    #[serde(default)]
+    pub ingest: crate::ingest::IngestConfig,
 }
 
 fn default_artifacts_root() -> PathBuf {
@@ -147,6 +150,23 @@ api_key_env = "SHI_ASR_KEY"
         assert_eq!(
             config.models.caption.url("/chat/completions"),
             "http://gpu:8000/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn ingest_section_is_optional_and_overridable() {
+        let config = Config::from_toml(MINIMAL).unwrap();
+        assert_eq!(
+            config.ingest.keyframe_interval_ms,
+            crate::ingest::DEFAULT_KEYFRAME_INTERVAL_MS
+        );
+
+        let text = format!("{MINIMAL}\n[ingest]\nkeyframe_interval_ms = 2000\n");
+        let config = Config::from_toml(&text).unwrap();
+        assert_eq!(config.ingest.keyframe_interval_ms, 2000);
+        assert_eq!(
+            config.ingest.caption_prompt,
+            crate::ingest::DEFAULT_CAPTION_PROMPT
         );
     }
 }
