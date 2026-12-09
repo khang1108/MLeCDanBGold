@@ -10,6 +10,7 @@ use shi::ingest::records::{CaptionRecord, DoneRecord};
 use shi::ingest::{asr, caption, embed, jsonl::read_jsonl, keyframes};
 use shi::models::{embed::embed_texts, http::ModelHttp};
 use shi::paths::CollectionPaths;
+use shi::search::{search, EventQuery};
 use shi::store::{Store, COL_VIS, FRAMES_TABLE};
 
 /// Env var naming the config file with real endpoints.
@@ -76,4 +77,19 @@ async fn ingest_pipeline_end_to_end() {
         .unwrap();
     assert!(!hits.is_empty());
     println!("captions: {captions:#?}\nhits: {hits:#?}");
+    let result = search(
+        &store,
+        &http,
+        &config.models,
+        &[EventQuery {
+            text: Some("a colorful test pattern".into()),
+            images: Vec::new(),
+        }],
+        &config.search,
+        &config.store,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.paths[0].video_id, "clip");
+    println!("search: {:#?}", result.paths);
 }
