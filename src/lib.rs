@@ -7,4 +7,5 @@
 pub mod config;
 pub mod constants;
 pub mod ids;
+pub mod models;
 pub mod paths;
