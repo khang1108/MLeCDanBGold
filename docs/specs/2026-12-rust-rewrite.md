@@ -230,6 +230,9 @@ Take top `DEFAULT_TIER1_TOP_K` hits per (event, channel), map hits to
 fusion (`DEFAULT_TIER1_RRF_K` = 60) over the per-(event, channel) video
 rankings. Keep at most `DEFAULT_MAX_CANDIDATE_VIDEOS`.
 
+Values (**PROPOSED**, chosen in Plan 2, to be measured in step 5):
+`DEFAULT_TIER1_TOP_K` = 100, `DEFAULT_MAX_CANDIDATE_VIDEOS` = 50.
+
 > **PROPOSED**: the Python system scored the full corpus; two-tier retrieval is
 > new. Videos missed by tier 1 can only be recovered by revising the Query
 > Hypothesis (consistent with the paper's EventTrail limitation). Tier-1 recall
@@ -247,6 +250,11 @@ For the candidate videos, read **all** frames (and ASR segments) with
   component's *no-match* value, not "not evaluated";
 - ASR dense / BM25: segment scores projected to frames by temporal overlap,
   bounded by `DEFAULT_ASR_PROJECTION_MAX_GAP_MS` (5000 ms).
+
+All candidate videos' frames are concatenated (sorted by `video_id`, then
+`timestamp_ms`) into one column space before calibration, so quantiles and
+reliability are computed over the whole candidate pool (**PROPOSED**: Python
+used the full corpus as the pool).
 
 Then, ported as-is from Python (see §7):
 
@@ -434,10 +442,10 @@ coexist.
 | Step | Build | Then delete |
 |---|---|---|
 | 0 | Rewrite `AGENTS.md` for the Rust system (drop HCMAI/BTC, `frame_idx`, OCR/Objects, Python venv/docstring rules; add rustdoc and no-ghost-number rules, new identity). Write `docs/specs/baseline.json` (see §12). Create the crate skeleton, `shi.toml.example`. | `.clangd`, `serving.sh` |
-| 1 | `models/`, `ingest/`, `store/` — `shi ingest all` works on a small video folder. | `offline/` (`llm/` is still imported by the Python server; it goes in step 4) |
-| 2 | `score/`, `decode/` — golden fixtures generated first, then ported. `/search`-equivalent callable from a test/CLI. | `src/hcmai/retrieval/`, `src/hcmai/temporal/` |
+| 1 | `models/`, `ingest/`, `store/` — `shi ingest all` works on a small video folder. | `offline/`; `llm/` lost its offline-backed routes (OCR, caption, objects, transcripts) so it no longer imports `offline/` |
+| 2 | `score/`, `decode/` — golden fixtures generated first, then ported. `shi search` runs the whole retrieval from the CLI. | — (`src/hcmai/retrieval/` and `src/hcmai/temporal/` move to step 4: `event_trail`, `kis`, orchestration and `llm/` import them, and step 3's fixtures need them) |
 | 3 | `trail/`, `hypothesis/`, `snapshot.rs` — fixtures first. | `src/hcmai/event_trail/`, `src/hcmai/kis/` |
-| 4 | `api/`, `dres.rs`, frontend adapted to the new API. | rest of `src/hcmai/`, `llm/`, `configs/`, `pyproject.toml`, `uv.lock`, `pyrightconfig.json` |
+| 4 | `api/`, `dres.rs`, frontend adapted to the new API. | `src/hcmai/retrieval/`, `src/hcmai/temporal/`, rest of `src/hcmai/`, `llm/`, `configs/`, `pyproject.toml`, `uv.lock`, `pyrightconfig.json` |
 | 5 | `shi eval`: video recall@k and frame/timestamp hit rate on a query set with ground truth. | — |
 
 Phase 2 (optimization toward winning) starts only after step 5.
