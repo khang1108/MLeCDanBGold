@@ -20,3 +20,21 @@ model = "BAAI/bge-m3"
 base_url = "http://localhost:8001/v1"
 model = "openai/whisper-large-v3"
 # api_key_env = "SHI_TRANSCRIBE_API_KEY"
+
+# --- Optional overrides (defaults live as DEFAULT_* constants in the code) ---
+# [ingest]
+# keyframe_interval_ms = 1000
+# ffmpeg_jobs = 4
+# transcribe_concurrency = 4
+# asr_chunk_ms = 600000
+# caption_concurrency = 16
+# caption_max_tokens = 128
+# embed_concurrency = 4
+# embed_batch_size = 32
+#
+# [store]
+# ann_min_rows = 100000      # below this, vector search scans exactly
+# hnsw_num_edges = 20
+# hnsw_ef_construction = 300
+# search_ef = 256
+# search_nprobes = 20

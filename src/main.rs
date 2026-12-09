@@ -1,14 +1,21 @@
 //! `shi` command-line entry point: parses arguments, loads `shi.toml`, and
-//! dispatches to subcommands. All logic lives in the library crate.
+//! dispatches to offline ingestion. Serving is added in a later plan.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
+use serde_json::json;
 use shi::config::{Config, DEFAULT_CONFIG_PATH};
+use shi::ingest::{self, manifest::record_step};
+use shi::models::http::ModelHttp;
+use shi::paths::CollectionPaths;
+use shi::store::Store;
 
 /// Log filter used when `RUST_LOG` is not set.
 const DEFAULT_LOG_FILTER: &str = "info";
+/// Manifest step name of the index build.
+const INDEX_STEP: &str = "index";
 
 #[derive(Parser)]
 #[command(name = "shi", about = "SHI interactive video retrieval")]
@@ -24,6 +31,49 @@ struct Cli {
 enum Command {
     /// Print the parsed configuration (debugging aid).
     Config,
+    /// Offline ingestion steps (each is resumable).
+    Ingest {
+        #[command(subcommand)]
+        step: IngestStep,
+    },
+}
+
+#[derive(Subcommand)]
+enum IngestStep {
+    /// Extract keyframes from every video in --videos.
+    Keyframes {
+        #[arg(long)]
+        collection: String,
+        #[arg(long)]
+        videos: PathBuf,
+    },
+    /// Transcribe audio of ingested videos.
+    Asr {
+        #[arg(long)]
+        collection: String,
+    },
+    /// Generate FrameContext for every keyframe.
+    Caption {
+        #[arg(long)]
+        collection: String,
+    },
+    /// Embed frames and ASR segments into LanceDB.
+    Embed {
+        #[arg(long)]
+        collection: String,
+    },
+    /// Compact tables and (re)build all indexes.
+    Index {
+        #[arg(long)]
+        collection: String,
+    },
+    /// Run keyframes → asr → caption → embed → index.
+    All {
+        #[arg(long)]
+        collection: String,
+        #[arg(long)]
+        videos: PathBuf,
+    },
 }
 
 #[tokio::main]
@@ -42,6 +92,63 @@ async fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Command::Config => println!("{config:#?}"),
+        Command::Ingest { step } => run_ingest(&config, step).await?,
     }
     Ok(())
+}
+
+/// Dispatch one `shi ingest` subcommand.
+async fn run_ingest(config: &Config, step: IngestStep) -> anyhow::Result<()> {
+    let http = ModelHttp::new();
+    match step {
+        IngestStep::Keyframes { collection, videos } => {
+            ingest::keyframes::run(config, &paths_for(config, &collection), &videos).await?
+        }
+        IngestStep::Asr { collection } => {
+            ingest::asr::run(config, &paths_for(config, &collection), &http).await?
+        }
+        IngestStep::Caption { collection } => {
+            ingest::caption::run(config, &paths_for(config, &collection), &http).await?
+        }
+        IngestStep::Embed { collection } => {
+            let paths = paths_for(config, &collection);
+            let store = Store::open(&paths.lance_dir()).await?;
+            ingest::embed::run(config, &paths, &http, &store).await?
+        }
+        IngestStep::Index { collection } => {
+            build_indexes(config, &paths_for(config, &collection)).await?
+        }
+        IngestStep::All { collection, videos } => {
+            run_all(config, &paths_for(config, &collection), &videos, &http).await?
+        }
+    }
+    Ok(())
+}
+
+/// Run every ingest step in order; each step skips work already done.
+async fn run_all(
+    config: &Config,
+    paths: &CollectionPaths,
+    videos: &Path,
+    http: &ModelHttp,
+) -> anyhow::Result<()> {
+    ingest::keyframes::run(config, paths, videos).await?;
+    ingest::asr::run(config, paths, http).await?;
+    ingest::caption::run(config, paths, http).await?;
+    let store = Store::open(&paths.lance_dir()).await?;
+    ingest::embed::run(config, paths, http, &store).await?;
+    build_indexes(config, paths).await
+}
+
+/// Build all store indexes and record the parameters in the manifest.
+async fn build_indexes(config: &Config, paths: &CollectionPaths) -> anyhow::Result<()> {
+    let store = Store::open(&paths.lance_dir()).await?;
+    store.build_indexes(&config.store).await?;
+    record_step(&paths.manifest(), INDEX_STEP, json!(config.store))?;
+    Ok(())
+}
+
+/// Artifact layout of `collection` under the configured artifacts root.
+fn paths_for(config: &Config, collection: &str) -> CollectionPaths {
+    CollectionPaths::new(config.collection_dir(collection))
 }
