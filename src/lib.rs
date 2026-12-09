@@ -6,6 +6,7 @@
 
 pub mod config;
 pub mod constants;
+pub mod decode;
 pub mod ids;
 pub mod ingest;
 pub mod models;

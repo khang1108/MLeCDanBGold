@@ -1,10 +1,6 @@
 //! Helpers for unit tests that replay golden fixtures generated from the
 //! Python reference (`tests/fixtures/gen_plan2_fixtures.py`). Test-only.
 
-// Some helpers (`i64s`, `flat_bools`, `assert_close_f64`) are consumed only by
-// the fixture tests of later tasks (fusion, ASR projection, DP).
-#![allow(dead_code)]
-
 use std::path::Path;
 
 use serde_json::Value;
