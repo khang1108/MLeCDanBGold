@@ -1,0 +1,10 @@
+//! SHI: interactive multi-event video retrieval for the Video Browser Showdown.
+//!
+//! Offline, `ingest` turns a folder of videos into raw JSONL evidence and LanceDB
+//! tables. Model inference always happens on separately hosted OpenAI-compatible
+//! servers reached through `models`; `store` is the only module touching LanceDB.
+
+pub mod config;
+pub mod constants;
+pub mod ids;
+pub mod paths;

@@ -1,0 +1,4 @@
+# Limit parallel rustc jobs: compiling lancedb with all cores exhausts RAM
+# on the 16 GB dev machine (OOM observed with the default job count).
+[build]
+jobs = 1

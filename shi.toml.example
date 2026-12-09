@@ -1,0 +1,22 @@
+# Copy to shi.toml (git-ignored) and edit. Secrets go in .env, never here.
+artifacts_root = "artifacts"
+
+# All models are hosted separately behind OpenAI-compatible APIs.
+# base_url includes the /v1 prefix. api_key_env names an env var (optional).
+
+[models.caption]          # VLM for FrameContext, e.g. vLLM serving Qwen3-VL
+base_url = "http://localhost:8000/v1"
+model = "Qwen/Qwen3-VL-8B-Instruct"
+
+[models.visual_embed]     # SigLIP2; must accept base64 image data URIs on /v1/embeddings
+base_url = "http://localhost:7997/v1"
+model = "google/siglip2-base-patch16-224"
+
+[models.text_embed]       # BGE-M3 dense
+base_url = "http://localhost:7997/v1"
+model = "BAAI/bge-m3"
+
+[models.transcribe]       # Whisper-compatible /v1/audio/transcriptions with verbose_json
+base_url = "http://localhost:8001/v1"
+model = "openai/whisper-large-v3"
+# api_key_env = "SHI_TRANSCRIBE_API_KEY"

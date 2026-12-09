@@ -1,0 +1,152 @@
+//! Typed configuration loaded from `shi.toml`.
+//!
+//! Every field not present in the file falls back to a `DEFAULT_*` constant
+//! owned by the module that uses it. Secrets are never stored here: an endpoint
+//! names the environment variable holding its API key (`api_key_env`).
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+/// Config file read when `--config` is not given.
+pub const DEFAULT_CONFIG_PATH: &str = "shi.toml";
+/// Root directory containing one sub-directory per collection.
+pub const DEFAULT_ARTIFACTS_ROOT: &str = "artifacts";
+
+/// Errors raised while loading configuration.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    /// The file could not be read.
+    #[error("cannot read config {path}: {source}")]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    /// The file is not valid TOML for `Config`.
+    #[error("invalid config: {0}")]
+    Parse(#[from] toml::de::Error),
+}
+
+/// One OpenAI-compatible model endpoint.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Endpoint {
+    /// Base URL including the API prefix, e.g. `http://gpu:8000/v1`.
+    pub base_url: String,
+    /// Model name sent in the request body.
+    pub model: String,
+    /// Name of the environment variable holding the bearer token; `None` = no auth.
+    #[serde(default)]
+    pub api_key_env: Option<String>,
+}
+
+impl Endpoint {
+    /// Join `base_url` and an API path such as `chat/completions` with exactly one `/`.
+    pub fn url(&self, path: &str) -> String {
+        format!(
+            "{}/{}",
+            self.base_url.trim_end_matches('/'),
+            path.trim_start_matches('/')
+        )
+    }
+
+    /// Resolve the API key from the environment at call time (never cached in config).
+    pub fn api_key(&self) -> Option<String> {
+        self.api_key_env
+            .as_ref()
+            .and_then(|name| std::env::var(name).ok())
+    }
+}
+
+/// Endpoints of the separately hosted models used by ingestion.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ModelsConfig {
+    /// VLM producing FrameContext descriptions (Qwen3-VL).
+    pub caption: Endpoint,
+    /// Image/text embedding model for the visual channel (SigLIP2).
+    pub visual_embed: Endpoint,
+    /// Text embedding model for FrameContext and ASR (BGE-M3).
+    pub text_embed: Endpoint,
+    /// Speech-to-text model returning segment timestamps (Whisper-compatible).
+    pub transcribe: Endpoint,
+}
+
+/// Whole-program configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Config {
+    /// Directory holding one sub-directory per collection.
+    #[serde(default = "default_artifacts_root")]
+    pub artifacts_root: PathBuf,
+    /// Model endpoints.
+    pub models: ModelsConfig,
+}
+
+fn default_artifacts_root() -> PathBuf {
+    PathBuf::from(DEFAULT_ARTIFACTS_ROOT)
+}
+
+impl Config {
+    /// Read and parse a TOML config file.
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        Self::from_toml(&text)
+    }
+
+    /// Parse config from a TOML string (used by `load` and tests).
+    pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
+        Ok(toml::from_str(text)?)
+    }
+
+    /// Directory of one collection: `<artifacts_root>/<collection>`.
+    pub fn collection_dir(&self, collection: &str) -> PathBuf {
+        self.artifacts_root.join(collection)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MINIMAL: &str = r#"
+[models.caption]
+base_url = "http://gpu:8000/v1/"
+model = "Qwen/Qwen3-VL-8B-Instruct"
+
+[models.visual_embed]
+base_url = "http://gpu:7997/v1"
+model = "google/siglip2-base-patch16-224"
+
+[models.text_embed]
+base_url = "http://gpu:7997/v1"
+model = "BAAI/bge-m3"
+
+[models.transcribe]
+base_url = "http://gpu:8001/v1"
+model = "openai/whisper-large-v3"
+api_key_env = "SHI_ASR_KEY"
+"#;
+
+    #[test]
+    fn minimal_config_uses_defaults() {
+        let config = Config::from_toml(MINIMAL).unwrap();
+        assert_eq!(config.artifacts_root, PathBuf::from(DEFAULT_ARTIFACTS_ROOT));
+        assert_eq!(config.collection_dir("v3c"), PathBuf::from("artifacts/v3c"));
+        assert_eq!(
+            config.models.transcribe.api_key_env.as_deref(),
+            Some("SHI_ASR_KEY")
+        );
+        assert_eq!(config.models.caption.api_key_env, None);
+    }
+
+    #[test]
+    fn endpoint_url_joins_without_double_slash() {
+        let config = Config::from_toml(MINIMAL).unwrap();
+        assert_eq!(
+            config.models.caption.url("/chat/completions"),
+            "http://gpu:8000/v1/chat/completions"
+        );
+    }
+}

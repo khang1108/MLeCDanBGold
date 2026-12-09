@@ -140,3 +140,7 @@ artifact*/
 *.sqlite3
 *.sqlite3-shm
 *.sqlite3-wal
+
+# Rust build output and local config
+/target/
+/shi.toml
