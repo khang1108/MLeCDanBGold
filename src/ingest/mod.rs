@@ -17,6 +17,8 @@ use crate::models::http::ModelError;
 pub mod asr;
 /// Resumable FrameContext captioning step.
 pub mod caption;
+/// Embedding ingestion into the store.
+pub mod embed;
 pub mod jsonl;
 /// Uniform keyframe extraction using source timestamps.
 pub mod keyframes;
