@@ -20,6 +20,7 @@ tokio = { version = "1", features = ["full"] }
 toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-normalization = "0.1"
 
 # Dependency debug info makes lancedb/datafusion builds and links very
 # memory-hungry; keep full debug info only for this crate.
