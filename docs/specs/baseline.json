@@ -1,0 +1,47 @@
+{
+  "source": "paper/sections/evaluation.tex, table 'kis-benchmark'",
+  "system": "Python SHI before the Rust rewrite; HCMAI data; interactive operators",
+  "query_set": {
+    "split": "002",
+    "task": "kis",
+    "selection": "random.sample of 19 KIS cases, seed 20260923, sorted by query number",
+    "test_set": "artifacts/evaluation/query_002_windows.json",
+    "source_sha256": "52621db90283fd54c8b89a870f93e0704090cb0470f04fd77e90d161815e75cb",
+    "query_ids": [
+      "query-p2-1-kis",
+      "query-p2-4-kis",
+      "query-p2-10-kis",
+      "query-p2-11-kis",
+      "query-p2-14-kis",
+      "query-p2-16-kis",
+      "query-p2-17-kis",
+      "query-p2-18-kis",
+      "query-p2-25-kis",
+      "query-p2-26-kis"
+    ]
+  },
+  "query_count": 10,
+  "metrics": {
+    "top5_video_recall": "queries whose target video is in the top 5",
+    "valid_timestamp_hits": "queries with a valid submitted timestamp"
+  },
+  "results": {
+    "baseline": {
+      "top5_video_recall": 7,
+      "valid_timestamp_hits": 6
+    },
+    "query_hypothesis_only": {
+      "top5_video_recall": 9,
+      "valid_timestamp_hits": 8
+    },
+    "event_trail_only": {
+      "top5_video_recall": 7,
+      "valid_timestamp_hits": 7
+    },
+    "full_shi": {
+      "top5_video_recall": 9,
+      "valid_timestamp_hits": 9
+    }
+  },
+  "comparability": "Reference point only: interactive runs on HCMAI data, not directly comparable to automatic `shi eval` on VBS data."
+}
