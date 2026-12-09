@@ -1,0 +1,476 @@
+{
+ "merge": [
+  {
+   "input": [],
+   "expected": []
+  },
+  {
+   "input": [
+    [
+     5,
+     9
+    ],
+    [
+     0,
+     3
+    ]
+   ],
+   "expected": [
+    [
+     0,
+     3
+    ],
+    [
+     5,
+     9
+    ]
+   ]
+  },
+  {
+   "input": [
+    [
+     0,
+     3
+    ],
+    [
+     4,
+     6
+    ]
+   ],
+   "expected": [
+    [
+     0,
+     6
+    ]
+   ]
+  },
+  {
+   "input": [
+    [
+     0,
+     10
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     11,
+     12
+    ],
+    [
+     20,
+     25
+    ]
+   ],
+   "expected": [
+    [
+     0,
+     12
+    ],
+    [
+     20,
+     25
+    ]
+   ]
+  }
+ ],
+ "mask": [
+  {
+   "name": "unconstrained",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    0,
+    6000
+   ],
+   "confirmed": [
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    []
+   ],
+   "mask": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "status": "ready"
+  },
+  {
+   "name": "confirmed_point",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    0,
+    6000
+   ],
+   "confirmed": [
+    [
+     2000,
+     2000
+    ],
+    null
+   ],
+   "rejected": [
+    [],
+    []
+   ],
+   "mask": [
+    [
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "status": "ready"
+  },
+  {
+   "name": "rejection_splits_domain",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    0,
+    6000
+   ],
+   "confirmed": [
+    null,
+    null
+   ],
+   "rejected": [
+    [
+     [
+      1500,
+      3500
+     ]
+    ],
+    []
+   ],
+   "mask": [
+    [
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "status": "ready"
+  },
+  {
+   "name": "adjacent_rejections_merge",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    0,
+    6000
+   ],
+   "confirmed": [
+    null,
+    null
+   ],
+   "rejected": [
+    [
+     [
+      1000,
+      1999
+     ],
+     [
+      2000,
+      2500
+     ]
+    ],
+    []
+   ],
+   "mask": [
+    [
+     true,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "status": "ready"
+  },
+  {
+   "name": "rejection_covers_window",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    0,
+    6000
+   ],
+   "confirmed": [
+    null,
+    null
+   ],
+   "rejected": [
+    [
+     [
+      0,
+      6000
+     ]
+    ],
+    []
+   ],
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "status": "contradictory_conditions"
+  },
+  {
+   "name": "confirmed_outside_window",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    1000,
+    3000
+   ],
+   "confirmed": [
+    [
+     5000,
+     5000
+    ],
+    null
+   ],
+   "rejected": [
+    [],
+    []
+   ],
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false
+    ]
+   ],
+   "status": "contradictory_conditions"
+  },
+  {
+   "name": "unsampled_interval",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    0,
+    6000
+   ],
+   "confirmed": [
+    [
+     1200,
+     1800
+    ],
+    null
+   ],
+   "rejected": [
+    [],
+    []
+   ],
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ],
+   "status": "no_indexed_frames"
+  },
+  {
+   "name": "contradiction_outranks_unsampled",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000
+   ],
+   "window": [
+    0,
+    6000
+   ],
+   "confirmed": [
+    [
+     1200,
+     1800
+    ],
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      0,
+      6000
+     ]
+    ]
+   ],
+   "mask": [
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ]
+   ],
+   "status": "contradictory_conditions"
+  }
+ ]
+}

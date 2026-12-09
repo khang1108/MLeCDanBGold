@@ -1,0 +1,1406 @@
+{
+ "rejection_cells": [
+  {
+   "name": "regular",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000
+   ],
+   "frame_id": "regular/0",
+   "expected": [
+    0,
+    500
+   ]
+  },
+  {
+   "name": "regular",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000
+   ],
+   "frame_id": "regular/1000",
+   "expected": [
+    501,
+    1500
+   ]
+  },
+  {
+   "name": "regular",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000
+   ],
+   "frame_id": "regular/2000",
+   "expected": [
+    1501,
+    2500
+   ]
+  },
+  {
+   "name": "regular",
+   "timestamps_ms": [
+    0,
+    1000,
+    2000,
+    3000
+   ],
+   "frame_id": "regular/3000",
+   "expected": [
+    2501,
+    3000
+   ]
+  },
+  {
+   "name": "uneven",
+   "timestamps_ms": [
+    100,
+    1101,
+    1102,
+    9000
+   ],
+   "frame_id": "uneven/100",
+   "expected": [
+    100,
+    600
+   ]
+  },
+  {
+   "name": "uneven",
+   "timestamps_ms": [
+    100,
+    1101,
+    1102,
+    9000
+   ],
+   "frame_id": "uneven/1101",
+   "expected": [
+    601,
+    1101
+   ]
+  },
+  {
+   "name": "uneven",
+   "timestamps_ms": [
+    100,
+    1101,
+    1102,
+    9000
+   ],
+   "frame_id": "uneven/1102",
+   "expected": [
+    1102,
+    5051
+   ]
+  },
+  {
+   "name": "uneven",
+   "timestamps_ms": [
+    100,
+    1101,
+    1102,
+    9000
+   ],
+   "frame_id": "uneven/9000",
+   "expected": [
+    5052,
+    9000
+   ]
+  },
+  {
+   "name": "duplicates",
+   "timestamps_ms": [
+    0,
+    2000,
+    2000,
+    5000
+   ],
+   "frame_id": "duplicates/0",
+   "expected": [
+    0,
+    1000
+   ]
+  },
+  {
+   "name": "duplicates",
+   "timestamps_ms": [
+    0,
+    2000,
+    2000,
+    5000
+   ],
+   "frame_id": "duplicates/2000",
+   "expected": [
+    1001,
+    3500
+   ]
+  },
+  {
+   "name": "duplicates",
+   "timestamps_ms": [
+    0,
+    2000,
+    2000,
+    5000
+   ],
+   "frame_id": "duplicates/5000",
+   "expected": [
+    3501,
+    5000
+   ]
+  },
+  {
+   "name": "single",
+   "timestamps_ms": [
+    7000,
+    7000
+   ],
+   "frame_id": "single/7000",
+   "expected": [
+    7000,
+    7000
+   ]
+  }
+ ],
+ "mode_intervals": [
+  {
+   "peaks": [
+    10000
+   ],
+   "max_radius_ms": 8000,
+   "domain": null,
+   "expected": [
+    [
+     2000,
+     18000
+    ]
+   ]
+  },
+  {
+   "peaks": [
+    10000,
+    13000
+   ],
+   "max_radius_ms": 8000,
+   "domain": null,
+   "expected": [
+    [
+     8500,
+     11500
+    ],
+    [
+     11501,
+     14500
+    ]
+   ]
+  },
+  {
+   "peaks": [
+    30000,
+    10000,
+    20000
+   ],
+   "max_radius_ms": 8000,
+   "domain": null,
+   "expected": [
+    [
+     25001,
+     35000
+    ],
+    [
+     5000,
+     15000
+    ],
+    [
+     15001,
+     25000
+    ]
+   ]
+  },
+  {
+   "peaks": [
+    1000,
+    2001
+   ],
+   "max_radius_ms": 8000,
+   "domain": [
+    0,
+    50000
+   ],
+   "expected": [
+    [
+     500,
+     1500
+    ],
+    [
+     1501,
+     2501
+    ]
+   ]
+  },
+  {
+   "peaks": [
+    500,
+    40000
+   ],
+   "max_radius_ms": 8000,
+   "domain": [
+    0,
+    41000
+   ],
+   "expected": [
+    [
+     0,
+     8500
+    ],
+    [
+     32000,
+     41000
+    ]
+   ]
+  }
+ ],
+ "settings": {
+  "alternative_count": 4,
+  "mode_min_separation_ms": 5000,
+  "mode_max_radius_ms": 8000,
+  "lambda_gap_per_ms": 1e-05,
+  "event_power": 1.0
+ },
+ "video": {
+  "video_id": "v",
+  "frame_ids": [
+   "v/0",
+   "v/2000",
+   "v/4000",
+   "v/6000",
+   "v/8000",
+   "v/10000",
+   "v/12000",
+   "v/14000",
+   "v/16000",
+   "v/18000",
+   "v/20000",
+   "v/22000"
+  ],
+  "timestamps_ms": [
+   0,
+   2000,
+   4000,
+   6000,
+   8000,
+   10000,
+   12000,
+   14000,
+   16000,
+   18000,
+   20000,
+   22000
+  ],
+  "scores": [
+   [
+    0.017400000244379044,
+    0.15559999644756317,
+    0.9070000052452087,
+    0.7382000088691711,
+    0.19480000436306,
+    0.09369999915361404,
+    0.617900013923645,
+    0.16689999401569366,
+    0.9333000183105469,
+    0.11209999769926071,
+    0.08829999715089798,
+    0.14869999885559082
+   ],
+   [
+    0.08839999884366989,
+    0.6366999745368958,
+    0.21780000627040863,
+    0.996999979019165,
+    0.5177000164985657,
+    0.9314000010490417,
+    0.5835999846458435,
+    0.000699999975040555,
+    0.5527999997138977,
+    0.9460999965667725,
+    0.9836000204086304,
+    0.39340001344680786
+   ],
+   [
+    0.34689998626708984,
+    0.7117000222206116,
+    0.7210000157356262,
+    0.9902999997138977,
+    0.5719000101089478,
+    0.5600000023841858,
+    0.6064000129699707,
+    0.17149999737739563,
+    0.6507999897003174,
+    0.6466000080108643,
+    0.49619999527931213,
+    0.43799999356269836
+   ]
+  ]
+ },
+ "decode": [
+  {
+   "name": "unconstrained",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "status": "ok",
+   "path": {
+    "score": 2.4358999943733215,
+    "frame_ids": [
+     "v/4000",
+     "v/6000",
+     "v/8000"
+    ],
+    "timestamps_ms": [
+     4000,
+     6000,
+     8000
+    ]
+   }
+  },
+  {
+   "name": "keep_middle",
+   "anchors": [
+    null,
+    "v/10000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "status": "ok",
+   "path": {
+    "score": 2.3691999959945678,
+    "frame_ids": [
+     "v/4000",
+     "v/10000",
+     "v/16000"
+    ],
+    "timestamps_ms": [
+     4000,
+     10000,
+     16000
+    ]
+   }
+  },
+  {
+   "name": "reject_first_event",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [
+     [
+      0,
+      9000
+     ]
+    ],
+    [],
+    []
+   ],
+   "status": "ok",
+   "path": {
+    "score": 2.3356000101566314,
+    "frame_ids": [
+     "v/16000",
+     "v/18000",
+     "v/20000"
+    ],
+    "timestamps_ms": [
+     16000,
+     18000,
+     20000
+    ]
+   }
+  },
+  {
+   "name": "anchors_out_of_order",
+   "anchors": [
+    "v/20000",
+    "v/4000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "status": "no_valid_path",
+   "path": null
+  },
+  {
+   "name": "reject_everything",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      0,
+      22000
+     ]
+    ],
+    []
+   ],
+   "status": "contradictory_conditions",
+   "path": null
+  },
+  {
+   "name": "anchor_and_rejection",
+   "anchors": [
+    "v/2000",
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      3000,
+      13000
+     ]
+    ],
+    []
+   ],
+   "status": "ok",
+   "path": {
+    "score": 1.4178999882936478,
+    "frame_ids": [
+     "v/2000",
+     "v/18000",
+     "v/20000"
+    ],
+    "timestamps_ms": [
+     2000,
+     18000,
+     20000
+    ]
+   }
+  }
+ ],
+ "alternatives": [
+  {
+   "name": "unconstrained",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 0,
+   "current_timestamps_ms": [
+    4000,
+    6000,
+    8000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/4000",
+     "timestamp_ms": 4000,
+     "interval": [
+      1000,
+      7000
+     ],
+     "score": 2.4358999943733215,
+     "is_current": true,
+     "path": {
+      "score": 2.4358999943733215,
+      "frame_ids": [
+       "v/4000",
+       "v/6000",
+       "v/8000"
+      ],
+      "timestamps_ms": [
+       4000,
+       6000,
+       8000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/16000",
+     "timestamp_ms": 16000,
+     "interval": [
+      13001,
+      19000
+     ],
+     "score": 2.3356000101566314,
+     "is_current": false,
+     "path": {
+      "score": 2.3356000101566314,
+      "frame_ids": [
+       "v/16000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       16000,
+       18000,
+       20000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/10000",
+     "timestamp_ms": 10000,
+     "interval": [
+      7001,
+      13000
+     ],
+     "score": 1.4359999909996988,
+     "is_current": false,
+     "path": {
+      "score": 1.4359999909996988,
+      "frame_ids": [
+       "v/10000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       10000,
+       18000,
+       20000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "unconstrained",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 1,
+   "current_timestamps_ms": [
+    4000,
+    6000,
+    8000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/6000",
+     "timestamp_ms": 6000,
+     "interval": [
+      3000,
+      9000
+     ],
+     "score": 2.4358999943733215,
+     "is_current": true,
+     "path": {
+      "score": 2.4358999943733215,
+      "frame_ids": [
+       "v/4000",
+       "v/6000",
+       "v/8000"
+      ],
+      "timestamps_ms": [
+       4000,
+       6000,
+       8000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/18000",
+     "timestamp_ms": 18000,
+     "interval": [
+      15001,
+      21000
+     ],
+     "score": 2.3356000101566314,
+     "is_current": false,
+     "path": {
+      "score": 2.3356000101566314,
+      "frame_ids": [
+       "v/16000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       16000,
+       18000,
+       20000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/12000",
+     "timestamp_ms": 12000,
+     "interval": [
+      9001,
+      15000
+     ],
+     "score": 2.0213999795913695,
+     "is_current": false,
+     "path": {
+      "score": 2.0213999795913695,
+      "frame_ids": [
+       "v/4000",
+       "v/12000",
+       "v/16000"
+      ],
+      "timestamps_ms": [
+       4000,
+       12000,
+       16000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "unconstrained",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 2,
+   "current_timestamps_ms": [
+    4000,
+    6000,
+    8000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/8000",
+     "timestamp_ms": 8000,
+     "interval": [
+      4000,
+      12000
+     ],
+     "score": 2.4358999943733215,
+     "is_current": true,
+     "path": {
+      "score": 2.4358999943733215,
+      "frame_ids": [
+       "v/4000",
+       "v/6000",
+       "v/8000"
+      ],
+      "timestamps_ms": [
+       4000,
+       6000,
+       8000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/16000",
+     "timestamp_ms": 16000,
+     "interval": [
+      13000,
+      19000
+     ],
+     "score": 2.434799973964691,
+     "is_current": false,
+     "path": {
+      "score": 2.434799973964691,
+      "frame_ids": [
+       "v/4000",
+       "v/6000",
+       "v/16000"
+      ],
+      "timestamps_ms": [
+       4000,
+       6000,
+       16000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/22000",
+     "timestamp_ms": 22000,
+     "interval": [
+      19001,
+      22000
+     ],
+     "score": 2.2949000322818756,
+     "is_current": false,
+     "path": {
+      "score": 2.2949000322818756,
+      "frame_ids": [
+       "v/16000",
+       "v/20000",
+       "v/22000"
+      ],
+      "timestamps_ms": [
+       16000,
+       20000,
+       22000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "keep_middle",
+   "anchors": [
+    null,
+    "v/10000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 0,
+   "current_timestamps_ms": [
+    4000,
+    10000,
+    16000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/4000",
+     "timestamp_ms": 4000,
+     "interval": [
+      0,
+      12000
+     ],
+     "score": 2.3691999959945678,
+     "is_current": true,
+     "path": {
+      "score": 2.3691999959945678,
+      "frame_ids": [
+       "v/4000",
+       "v/10000",
+       "v/16000"
+      ],
+      "timestamps_ms": [
+       4000,
+       10000,
+       16000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "keep_middle",
+   "anchors": [
+    null,
+    "v/10000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 1,
+   "current_timestamps_ms": [
+    4000,
+    10000,
+    16000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/10000",
+     "timestamp_ms": 10000,
+     "interval": [
+      2000,
+      18000
+     ],
+     "score": 2.3691999959945678,
+     "is_current": true,
+     "path": {
+      "score": 2.3691999959945678,
+      "frame_ids": [
+       "v/4000",
+       "v/10000",
+       "v/16000"
+      ],
+      "timestamps_ms": [
+       4000,
+       10000,
+       16000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "keep_middle",
+   "anchors": [
+    null,
+    "v/10000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 2,
+   "current_timestamps_ms": [
+    4000,
+    10000,
+    16000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/16000",
+     "timestamp_ms": 16000,
+     "interval": [
+      13000,
+      19000
+     ],
+     "score": 2.3691999959945678,
+     "is_current": true,
+     "path": {
+      "score": 2.3691999959945678,
+      "frame_ids": [
+       "v/4000",
+       "v/10000",
+       "v/16000"
+      ],
+      "timestamps_ms": [
+       4000,
+       10000,
+       16000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/22000",
+     "timestamp_ms": 22000,
+     "interval": [
+      19001,
+      22000
+     ],
+     "score": 2.0963999998569487,
+     "is_current": false,
+     "path": {
+      "score": 2.0963999998569487,
+      "frame_ids": [
+       "v/4000",
+       "v/10000",
+       "v/22000"
+      ],
+      "timestamps_ms": [
+       4000,
+       10000,
+       22000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "reject_first_event",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [
+     [
+      0,
+      9000
+     ]
+    ],
+    [],
+    []
+   ],
+   "focus_event": 0,
+   "current_timestamps_ms": [
+    16000,
+    18000,
+    20000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/16000",
+     "timestamp_ms": 16000,
+     "interval": [
+      13001,
+      19000
+     ],
+     "score": 2.3356000101566314,
+     "is_current": true,
+     "path": {
+      "score": 2.3356000101566314,
+      "frame_ids": [
+       "v/16000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       16000,
+       18000,
+       20000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/10000",
+     "timestamp_ms": 10000,
+     "interval": [
+      7000,
+      13000
+     ],
+     "score": 1.4359999909996988,
+     "is_current": false,
+     "path": {
+      "score": 1.4359999909996988,
+      "frame_ids": [
+       "v/10000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       10000,
+       18000,
+       20000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "reject_first_event",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [
+     [
+      0,
+      9000
+     ]
+    ],
+    [],
+    []
+   ],
+   "focus_event": 1,
+   "current_timestamps_ms": [
+    16000,
+    18000,
+    20000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/18000",
+     "timestamp_ms": 18000,
+     "interval": [
+      15001,
+      21000
+     ],
+     "score": 2.3356000101566314,
+     "is_current": true,
+     "path": {
+      "score": 2.3356000101566314,
+      "frame_ids": [
+       "v/16000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       16000,
+       18000,
+       20000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/12000",
+     "timestamp_ms": 12000,
+     "interval": [
+      9000,
+      15000
+     ],
+     "score": 1.2680999734997749,
+     "is_current": false,
+     "path": {
+      "score": 1.2680999734997749,
+      "frame_ids": [
+       "v/10000",
+       "v/12000",
+       "v/16000"
+      ],
+      "timestamps_ms": [
+       10000,
+       12000,
+       16000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "reject_first_event",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [
+     [
+      0,
+      9000
+     ]
+    ],
+    [],
+    []
+   ],
+   "focus_event": 2,
+   "current_timestamps_ms": [
+    16000,
+    18000,
+    20000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/20000",
+     "timestamp_ms": 20000,
+     "interval": [
+      17001,
+      22000
+     ],
+     "score": 2.3356000101566314,
+     "is_current": true,
+     "path": {
+      "score": 2.3356000101566314,
+      "frame_ids": [
+       "v/16000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       16000,
+       18000,
+       20000
+      ]
+     }
+    },
+    {
+     "frame_id": "v/14000",
+     "timestamp_ms": 14000,
+     "interval": [
+      11000,
+      17000
+     ],
+     "score": 0.8087999811768531,
+     "is_current": false,
+     "path": {
+      "score": 0.8087999811768531,
+      "frame_ids": [
+       "v/10000",
+       "v/12000",
+       "v/14000"
+      ],
+      "timestamps_ms": [
+       10000,
+       12000,
+       14000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "anchors_out_of_order",
+   "anchors": [
+    "v/20000",
+    "v/4000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 0,
+   "current_timestamps_ms": null,
+   "expected": []
+  },
+  {
+   "name": "anchors_out_of_order",
+   "anchors": [
+    "v/20000",
+    "v/4000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 1,
+   "current_timestamps_ms": null,
+   "expected": []
+  },
+  {
+   "name": "anchors_out_of_order",
+   "anchors": [
+    "v/20000",
+    "v/4000",
+    null
+   ],
+   "rejected": [
+    [],
+    [],
+    []
+   ],
+   "focus_event": 2,
+   "current_timestamps_ms": null,
+   "expected": []
+  },
+  {
+   "name": "reject_everything",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      0,
+      22000
+     ]
+    ],
+    []
+   ],
+   "focus_event": 0,
+   "current_timestamps_ms": null,
+   "expected": []
+  },
+  {
+   "name": "reject_everything",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      0,
+      22000
+     ]
+    ],
+    []
+   ],
+   "focus_event": 1,
+   "current_timestamps_ms": null,
+   "expected": []
+  },
+  {
+   "name": "reject_everything",
+   "anchors": [
+    null,
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      0,
+      22000
+     ]
+    ],
+    []
+   ],
+   "focus_event": 2,
+   "current_timestamps_ms": null,
+   "expected": []
+  },
+  {
+   "name": "anchor_and_rejection",
+   "anchors": [
+    "v/2000",
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      3000,
+      13000
+     ]
+    ],
+    []
+   ],
+   "focus_event": 0,
+   "current_timestamps_ms": [
+    2000,
+    18000,
+    20000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/2000",
+     "timestamp_ms": 2000,
+     "interval": [
+      0,
+      10000
+     ],
+     "score": 1.4178999882936478,
+     "is_current": true,
+     "path": {
+      "score": 1.4178999882936478,
+      "frame_ids": [
+       "v/2000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       2000,
+       18000,
+       20000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "anchor_and_rejection",
+   "anchors": [
+    "v/2000",
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      3000,
+      13000
+     ]
+    ],
+    []
+   ],
+   "focus_event": 1,
+   "current_timestamps_ms": [
+    2000,
+    18000,
+    20000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/18000",
+     "timestamp_ms": 18000,
+     "interval": [
+      10000,
+      22000
+     ],
+     "score": 1.4178999882936476,
+     "is_current": true,
+     "path": {
+      "score": 1.4178999882936476,
+      "frame_ids": [
+       "v/2000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       2000,
+       18000,
+       20000
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "anchor_and_rejection",
+   "anchors": [
+    "v/2000",
+    null,
+    null
+   ],
+   "rejected": [
+    [],
+    [
+     [
+      3000,
+      13000
+     ]
+    ],
+    []
+   ],
+   "focus_event": 2,
+   "current_timestamps_ms": [
+    2000,
+    18000,
+    20000
+   ],
+   "expected": [
+    {
+     "frame_id": "v/20000",
+     "timestamp_ms": 20000,
+     "interval": [
+      12000,
+      22000
+     ],
+     "score": 1.4178999882936478,
+     "is_current": true,
+     "path": {
+      "score": 1.4178999882936478,
+      "frame_ids": [
+       "v/2000",
+       "v/18000",
+       "v/20000"
+      ],
+      "timestamps_ms": [
+       2000,
+       18000,
+       20000
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

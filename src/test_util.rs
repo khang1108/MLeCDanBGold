@@ -1,5 +1,4 @@
-//! Helpers for unit tests that replay golden fixtures generated from the
-//! Python reference (`tests/fixtures/gen_plan2_fixtures.py`). Test-only.
+//! Helpers for unit tests that replay golden fixtures generated from the Python reference (`tests/fixtures/gen_plan*_fixtures.py`). Test-only.
 
 use std::path::Path;
 
@@ -10,13 +9,23 @@ use crate::score::Matrix;
 /// Absolute tolerance when comparing Rust results with Python float32 output.
 pub const FIXTURE_TOLERANCE: f64 = 1e-5;
 
-/// Fixture directory relative to the crate root.
-const FIXTURE_DIR: &str = "tests/fixtures/plan2";
+/// Fixture root relative to the crate root.
+const FIXTURE_ROOT: &str = "tests/fixtures";
+/// Plan 2 fixtures (scoring and DP).
+const PLAN2_DIR: &str = "plan2";
+/// Plan 3 fixtures (EventTrail and grounding).
+pub const PLAN3_DIR: &str = "plan3";
 
-/// Parse one fixture file.
+/// Parse one Plan 2 fixture file.
 pub fn load(name: &str) -> Value {
+    load_in(PLAN2_DIR, name)
+}
+
+/// Parse fixture `name` from sub-directory `dir` of the fixture root.
+pub fn load_in(dir: &str, name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(FIXTURE_DIR)
+        .join(FIXTURE_ROOT)
+        .join(dir)
         .join(name);
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("cannot read fixture {path:?}: {e}"));

@@ -1,0 +1,89 @@
+{
+ "cases": [
+  {
+   "query": "The camera starts on a framed certificate, then pans right to a craftsperson engraving a metal plate.",
+   "fragments": [
+    "a framed certificate",
+    "a craftsperson engraving a metal plate"
+   ],
+   "expected": [
+    {
+     "text": "a framed certificate",
+     "start_char": 21,
+     "end_char": 41
+    },
+    {
+     "text": "a craftsperson engraving a metal plate",
+     "start_char": 62,
+     "end_char": 100
+    }
+   ]
+  },
+  {
+   "query": "Người đàn ông bước vào phòng, sau đó lấy chiếc cốc, rồi ngồi xuống bàn.",
+   "fragments": [
+    "Người đàn ông bước vào phòng",
+    "sau đó lấy chiếc cốc",
+    "rồi ngồi xuống bàn"
+   ],
+   "expected": [
+    {
+     "text": "Người đàn ông bước vào phòng",
+     "start_char": 0,
+     "end_char": 28
+    },
+    {
+     "text": "sau đó lấy chiếc cốc",
+     "start_char": 30,
+     "end_char": 50
+    },
+    {
+     "text": "rồi ngồi xuống bàn",
+     "start_char": 52,
+     "end_char": 70
+    }
+   ]
+  },
+  {
+   "query": "a dog runs then a dog sleeps",
+   "fragments": [
+    "a dog",
+    "a dog"
+   ],
+   "expected": [
+    {
+     "text": "a dog",
+     "start_char": 0,
+     "end_char": 5
+    },
+    {
+     "text": "a dog",
+     "start_char": 16,
+     "end_char": 21
+    }
+   ]
+  },
+  {
+   "query": "a red   car",
+   "fragments": [
+    "a  red   car"
+   ],
+   "expected": null
+  },
+  {
+   "query": "a cat then a dog",
+   "fragments": [
+    "a dog",
+    "a cat"
+   ],
+   "expected": null
+  },
+  {
+   "query": "a cat then a dog",
+   "fragments": [
+    "a horse"
+   ],
+   "expected": null
+  }
+ ]
+}

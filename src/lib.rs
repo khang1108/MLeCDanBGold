@@ -14,6 +14,7 @@ pub mod paths;
 pub mod score;
 pub mod search;
 pub mod store;
+pub mod trail;
 
 #[cfg(test)]
 mod test_util;
