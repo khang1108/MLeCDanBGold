@@ -13,6 +13,7 @@ pub mod models;
 pub mod paths;
 pub mod score;
 pub mod search;
+pub mod snapshot;
 pub mod store;
 pub mod trail;
 

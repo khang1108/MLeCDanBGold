@@ -88,6 +88,12 @@ pub struct Config {
     /// Retrieval tunables (`[search]`), all optional.
     #[serde(default)]
     pub search: crate::search::SearchConfig,
+    /// EventTrail tunables (`[trail]`), all optional.
+    #[serde(default)]
+    pub trail: crate::trail::alternatives::TrailConfig,
+    /// Evidence Snapshot tunables (`[snapshots]`), all optional.
+    #[serde(default)]
+    pub snapshots: crate::snapshot::SnapshotConfig,
 }
 
 fn default_artifacts_root() -> PathBuf {
@@ -184,5 +190,28 @@ api_key_env = "SHI_ASR_KEY"
         let text = format!("{MINIMAL}\n[search.decode]\ntop_paths = 5\n");
         let config = Config::from_toml(&text).unwrap();
         assert_eq!(config.search.decode.top_paths, 5);
+    }
+
+    #[test]
+    fn trail_snapshot_and_hypothesis_sections_default_and_override() {
+        let config = Config::from_toml(MINIMAL).unwrap();
+        assert_eq!(
+            config.trail,
+            crate::trail::alternatives::TrailConfig::default()
+        );
+        assert_eq!(
+            config.snapshots.max_snapshots,
+            crate::snapshot::DEFAULT_MAX_SNAPSHOTS
+        );
+
+        let text =
+            format!("{MINIMAL}\n[trail]\nalternatives = 6\n[snapshots]\nmax_snapshots = 8\n");
+        let config = Config::from_toml(&text).unwrap();
+        assert_eq!(config.trail.alternatives, 6);
+        assert_eq!(
+            config.trail.max_radius_ms,
+            crate::trail::alternatives::DEFAULT_ALT_MAX_RADIUS_MS
+        );
+        assert_eq!(config.snapshots.max_snapshots, 8);
     }
 }
