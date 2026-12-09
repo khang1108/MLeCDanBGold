@@ -81,6 +81,26 @@ pub struct SearchPath {
     pub timestamps_ms: Vec<i64>,
 }
 
+impl SearchPath {
+    /// Map a DP path's column positions back to `video`'s frame ids and timestamps.
+    pub fn materialize(video: &VideoEvidence, path: &crate::decode::dp::Path) -> Self {
+        Self {
+            video_id: video.video_id.clone(),
+            score: path.score,
+            frame_ids: path
+                .positions
+                .iter()
+                .map(|&p| video.frame_ids[p].clone())
+                .collect(),
+            timestamps_ms: path
+                .positions
+                .iter()
+                .map(|&p| video.timestamps_ms[p])
+                .collect(),
+        }
+    }
+}
+
 /// Everything a search produced.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SearchResult {
@@ -229,25 +249,7 @@ pub async fn search_vectors(
 
     let paths = ranked
         .into_iter()
-        .map(|row| {
-            let video = &videos[row.video];
-            SearchPath {
-                video_id: video.video_id.clone(),
-                score: row.path.score,
-                frame_ids: row
-                    .path
-                    .positions
-                    .iter()
-                    .map(|&p| video.frame_ids[p].clone())
-                    .collect(),
-                timestamps_ms: row
-                    .path
-                    .positions
-                    .iter()
-                    .map(|&p| video.timestamps_ms[p])
-                    .collect(),
-            }
-        })
+        .map(|row| SearchPath::materialize(&videos[row.video], &row.path))
         .collect();
 
     Ok(SearchResult {
