@@ -15,6 +15,8 @@ use crate::models::http::ModelError;
 
 /// Chunked ASR transcription step.
 pub mod asr;
+/// Resumable FrameContext captioning step.
+pub mod caption;
 pub mod jsonl;
 /// Uniform keyframe extraction using source timestamps.
 pub mod keyframes;
