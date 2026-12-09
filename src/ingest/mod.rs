@@ -137,6 +137,9 @@ pub enum IngestError {
     /// A model server call failed; the affected item stays pending.
     #[error(transparent)]
     Model(#[from] ModelError),
+    /// A LanceDB store operation failed.
+    #[error(transparent)]
+    Store(#[from] crate::store::StoreError),
 }
 
 /// Result type of ingest steps.

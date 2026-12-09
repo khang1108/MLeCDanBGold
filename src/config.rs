@@ -82,6 +82,9 @@ pub struct Config {
     /// Ingest tunables (`[ingest]`), all optional.
     #[serde(default)]
     pub ingest: crate::ingest::IngestConfig,
+    /// LanceDB index tunables (`[store]`), all optional.
+    #[serde(default)]
+    pub store: crate::store::StoreConfig,
 }
 
 fn default_artifacts_root() -> PathBuf {
