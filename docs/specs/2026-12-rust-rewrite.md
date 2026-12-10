@@ -316,24 +316,51 @@ prompts.
 
 All JSON. Errors: `{ "error": { "code": "...", "message": "..." } }`.
 
-| Method & path | Purpose |
-|---|---|
-| `POST /hypothesis` | `{ query }` → `{ events: [{ text, fragment }], grounded: bool }` |
-| `POST /search` | `{ events: [{ text, reference_images?: [base64] }], top_videos? }` → `{ snapshot_id, videos: [{ video_id, score, path: [{ event_index, frame_id, timestamp_ms, score }] }] }` |
-| `POST /trail/decode` | `{ snapshot_id, video_id, anchors, exclusions, focus_event? }` → `{ path, alternatives?: [{ frame_id, timestamp_ms, score, exclusion_window }] }` |
-| `GET /frames/{frame_id}/image` | keyframe JPEG |
-| `GET /videos/{video_id}/stream` | source video with HTTP Range support |
-| `POST /submit` | `{ video_id, timestamp_ms }` → DRES submission status |
+Served by `shi serve --collection X` (axum; `[serve]` sets `bind`,
+`cors_origins`, `max_body_bytes`). Final contract (plan 4a):
 
-Exact field names are finalized in slice 4 together with the frontend changes.
+| Method & path | Request → response |
+|---|---|
+| `GET /health` | → `{ status, collection, videos, snapshots, dres }` |
+| `POST /hypothesis` | `{ query }` → `{ events: [{ text, start_char, end_char }], grounded }` (offsets in code points) |
+| `POST /search` | `{ events: [{ text?, reference_images?: [base64 or data URL] }], top_paths?, user_id? }` → `{ snapshot_id, paths: [{ video_id, score, frame_ids, timestamps_ms }] }` |
+| `POST /trail/decode` | `{ snapshot_id, video_id, anchors: [frame_id or null], exclusions?: [[[start_ms, end_ms]]], rejected_frames?: [[frame_id]], focus_event? }` → `{ status, path or null, alternatives: [{ frame_id, timestamp_ms, exclusion_window, score, is_current, path }] }` |
+| `GET /frames/{video_id}/{timestamp_ms}` | keyframe JPEG (the URL is `/frames/` + `frame_id`) |
+| `GET/HEAD /videos/{video_id}/stream` | source video with HTTP Range / conditional requests |
+| `GET /videos/{video_id}/frames` | `[{ frame_id, timestamp_ms, context }]`, the video's keyframe timeline |
+| `GET/POST/DELETE /dres/session/{user_id}` | status / connect / disconnect → `{ user_id, connected }` |
+| `GET /dres/evaluations/{user_id}` | evaluations visible to the operator |
+| `GET /dres/task/{user_id}` | `{ evaluation_id, name, task_group, task_type, duration }` |
+| `POST /submit` | `{ user_id, video_id, timestamp_ms, task_name? }` → `{ state: recorded \| not_recorded \| unknown, verdict?, reason?, message }` |
+
+- Trail refusals are HTTP 200 with a non-`ok` `status` (§5.4); `rejected_frames`
+  are expanded server-side to rejection cells and appended to `exclusions`.
+- Error codes: `empty_query`, `invalid_events`, `invalid_image`,
+  `event_count`, `unknown_frame`, `invalid_trail`, `invalid_answer`,
+  `dres_rejected`, `unknown_video` (422); `unknown_snapshot`, `unknown_frame`,
+  `unknown_video` (404); `not_connected`, `dres_unauthorized` (401);
+  `unknown_user` (403); `task_changed` (409); `model_unavailable`,
+  `dres_unavailable` (502); `dres_not_configured`, `no_active_task`,
+  `evaluation_selection` (503); `search_failed`, `store_failed`, `dres_config` (500).
 
 ### DRES
 
-Client for DRES API v2, client-side operations only: `login`,
-`client/evaluation/list`, `submit/{evaluationId}` (KIS: `mediaItemName =
-video_id`, `start = end = timestamp_ms`), `log/result/{evaluationId}`. Credentials
-from env. Admin task control is removed. Behavioral reference:
-`src/hcmai/vbs/client.py` (including secret redaction in error messages).
+Client for DRES API v2 (`src/dres.rs`), client-side operations only: `login`,
+`client/evaluation/list`, `client/evaluation/currentTask/{id}`,
+`submit/{evaluationId}` (KIS: `mediaItemName = video_id` minus
+`media_id_prefix_to_strip`, `start = end = timestamp_ms`),
+`log/result/{evaluationId}`. Behavioral reference: `src/hcmai/vbs/` (deleted in 4b).
+
+- Several operators share one server: `SHI_DRES_USERS_JSON =
+  {user_id: {username, password}}` in env; one cached session token per
+  `user_id`. Non-secret settings in `[dres]` (`base_url`, `timeout_ms`,
+  `evaluation_id` — else the single ACTIVE evaluation — `media_id_prefix_to_strip`).
+- Passwords and session tokens never appear in errors, logs or responses.
+- A submission is never retried; reads retry once after re-login on 401.
+  `/submit` refuses with 409 when `task_name` differs from DRES's current task.
+- `/search` with a connected `user_id` logs results in the background; each
+  path is logged as its `[first, last]` event span (PROPOSED).
+- Admin task control is not ported.
 
 ---
 
@@ -462,7 +489,7 @@ coexist.
 | 1 | `models/`, `ingest/`, `store/` — `shi ingest all` works on a small video folder. | `offline/`; `llm/` lost its offline-backed routes (OCR, caption, objects, transcripts) so it no longer imports `offline/` |
 | 2 | `score/`, `decode/` — golden fixtures generated first, then ported. `shi search` runs the whole retrieval from the CLI. | — (`src/hcmai/retrieval/` and `src/hcmai/temporal/` move to step 4: `event_trail`, `kis`, orchestration and `llm/` import them, and step 3's fixtures need them) |
 | 3 | `trail/`, `hypothesis/`, `snapshot.rs` — fixtures first. | — (`src/hcmai/event_trail/` and `src/hcmai/kis/` move to step 4: the Python `api/` and `orchestration/` import them until the Rust API replaces them) |
-| 4 | `api/`, `dres.rs`, frontend adapted to the new API. | `src/hcmai/event_trail/`, `src/hcmai/kis/`, `src/hcmai/retrieval/`, `src/hcmai/temporal/`, rest of `src/hcmai/`, `llm/`, `configs/`, `pyproject.toml`, `uv.lock`, `pyrightconfig.json` |
+| 4 | 4a: `api/`, `dres.rs` (plan 4a). 4b: frontend pruned to the KIS flow on the new API. | `src/hcmai/event_trail/`, `src/hcmai/kis/`, `src/hcmai/retrieval/`, `src/hcmai/temporal/`, rest of `src/hcmai/`, `llm/`, `configs/`, `pyproject.toml`, `uv.lock`, `pyrightconfig.json` |
 | 5 | `shi eval`: video recall@k and frame/timestamp hit rate on a query set with ground truth. | — |
 
 Phase 2 (optimization toward winning) starts only after step 5.

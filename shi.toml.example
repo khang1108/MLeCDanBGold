@@ -79,3 +79,14 @@ model = "openai/whisper-large-v3"
 #
 # [search]
 # asr_projection_max_gap_ms = 5000
+
+# [serve]
+# bind = "127.0.0.1:8000"
+# cors_origins = ["http://localhost:3000"]
+# max_body_bytes = 16777216   # base64 reference images make /search bodies large
+
+# [dres]                     # DRES v2; operator credentials come from SHI_DRES_USERS_JSON in .env
+# base_url = "https://vbs.videobrowsershowdown.org"
+# timeout_ms = 3000
+# evaluation_id = "…"        # omit to use the single ACTIVE evaluation
+# media_id_prefix_to_strip = ""

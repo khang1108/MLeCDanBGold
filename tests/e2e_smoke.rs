@@ -92,6 +92,20 @@ async fn ingest_pipeline_end_to_end() {
     .unwrap();
     assert_eq!(result.paths[0].video_id, "clip");
     println!("search: {:#?}", result.paths);
+
+    // The same search through the HTTP API on the just-ingested collection.
+    let state = shi::api::AppState::open(config.clone(), "smoke")
+        .await
+        .unwrap();
+    let app = shi::api::router(std::sync::Arc::new(state));
+    let request = axum::http::Request::post("/search")
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
+        .body(axum::body::Body::from(
+            serde_json::json!({"events": [{"text": "a colorful test pattern"}]}).to_string(),
+        ))
+        .unwrap();
+    let response = tower::ServiceExt::oneshot(app, request).await.unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
 }
 
 #[tokio::test]
