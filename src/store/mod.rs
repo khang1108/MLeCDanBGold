@@ -160,6 +160,17 @@ pub struct AsrRow {
     pub text_vec: Vec<f32>,
 }
 
+/// One keyframe of a video's timeline (no vectors): browsing, not scoring.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TimelineFrame {
+    /// Canonical frame id.
+    pub frame_id: String,
+    /// Source presentation time.
+    pub timestamp_ms: i64,
+    /// FrameContext text.
+    pub context: String,
+}
+
 /// One search result; `id` is `frame_id` or `segment_id` depending on the table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
@@ -433,6 +444,32 @@ impl Store {
             .try_collect()
             .await?;
         arrow_io::asr_rows(&batches)
+    }
+
+    /// Every keyframe of `video_id`, sorted by time, without vectors.
+    pub async fn read_video_timeline(&self, video_id: &str) -> Result<Vec<TimelineFrame>> {
+        if !self.table_exists(FRAMES_TABLE).await? {
+            return Ok(Vec::new());
+        }
+        let batches: Vec<RecordBatch> = self
+            .db
+            .open_table(FRAMES_TABLE)
+            .execute()
+            .await?
+            .query()
+            .only_if(sql_in_list(COL_VIDEO_ID, &[video_id.to_string()]))
+            .select(Select::columns(&[
+                COL_FRAME_ID,
+                COL_TIMESTAMP_MS,
+                COL_CONTEXT,
+            ]))
+            .execute()
+            .await?
+            .try_collect()
+            .await?;
+        let mut frames = arrow_io::timeline_frames(&batches)?;
+        frames.sort_by_key(|f| f.timestamp_ms);
+        Ok(frames)
     }
 }
 

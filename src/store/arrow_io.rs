@@ -13,9 +13,9 @@ use lancedb::arrow::arrow_array::{
 use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
 
 use super::{
-    AsrRow, FrameRow, Hit, Result, StoreError, COL_CONTEXT, COL_CTX_VEC, COL_END_MS, COL_FRAME_ID,
-    COL_IMAGE_PATH, COL_SEGMENT_ID, COL_START_MS, COL_TEXT, COL_TEXT_VEC, COL_TIMESTAMP_MS,
-    COL_VIDEO_ID, COL_VIS,
+    AsrRow, FrameRow, Hit, Result, StoreError, TimelineFrame, COL_CONTEXT, COL_CTX_VEC, COL_END_MS,
+    COL_FRAME_ID, COL_IMAGE_PATH, COL_SEGMENT_ID, COL_START_MS, COL_TEXT, COL_TEXT_VEC,
+    COL_TIMESTAMP_MS, COL_VIDEO_ID, COL_VIS,
 };
 
 /// Arrow's conventional child field name for list items.
@@ -201,6 +201,24 @@ pub fn frame_rows(batches: &[RecordBatch]) -> Result<Vec<FrameRow>> {
         }
     }
     Ok(rows)
+}
+
+/// Decode `frame_id`, `timestamp_ms`, `context` columns into timeline rows.
+pub fn timeline_frames(batches: &[RecordBatch]) -> Result<Vec<TimelineFrame>> {
+    let mut out = Vec::new();
+    for batch in batches {
+        let ids = strings(batch, COL_FRAME_ID)?;
+        let times = i64s(batch, COL_TIMESTAMP_MS)?;
+        let contexts = strings(batch, COL_CONTEXT)?;
+        for ((frame_id, timestamp_ms), context) in ids.into_iter().zip(times).zip(contexts) {
+            out.push(TimelineFrame {
+                frame_id,
+                timestamp_ms,
+                context,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// Decode full `asr` rows.

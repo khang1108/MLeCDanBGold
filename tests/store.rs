@@ -138,3 +138,25 @@ async fn missing_tables_read_as_empty() {
     assert_eq!(store.count_rows(ASR_TABLE).await.unwrap(), 0);
     store.build_indexes(&StoreConfig::default()).await.unwrap();
 }
+
+#[tokio::test]
+async fn timeline_lists_one_video_sorted_without_vectors() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).await.unwrap();
+    let mut rows = frames_of("v1");
+    rows.reverse();
+    store.add_frames(&rows).await.unwrap();
+    store.add_frames(&frames_of("v2")).await.unwrap();
+
+    let timeline = store.read_video_timeline("v1").await.unwrap();
+    assert_eq!(timeline.len(), frames_of("v1").len());
+    assert!(timeline
+        .windows(2)
+        .all(|w| w[0].timestamp_ms < w[1].timestamp_ms));
+    assert!(timeline.iter().all(|f| f.frame_id.starts_with("v1/")));
+    assert!(store
+        .read_video_timeline("missing")
+        .await
+        .unwrap()
+        .is_empty());
+}

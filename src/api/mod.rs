@@ -6,6 +6,7 @@
 //! protocol details; handlers delegate to `search`, `trail`, `hypothesis`, `dres`.
 //! The only mutable state is the Evidence Snapshot LRU (spec §2).
 
+mod media;
 mod retrieval;
 
 use std::collections::HashMap;
@@ -174,6 +175,7 @@ pub fn router(state: SharedState) -> Router {
     Router::new()
         .route("/health", get(health))
         .merge(retrieval::routes())
+        .merge(media::routes())
         .with_state(state)
         .layer(limit)
         .layer(cors)
