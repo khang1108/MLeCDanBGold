@@ -144,4 +144,4 @@ artifact*/
 # Rust build output and local config
 /target/
 /shi.toml
-paper/``
+paper/
