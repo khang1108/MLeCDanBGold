@@ -1,4 +1,7 @@
-"""Generate Plan 2 golden fixtures from the Python reference implementation.
+"""HISTORICAL: the Python reference was deleted after commit e455626; check out
+that commit to re-run this script.
+
+Generate Plan 2 golden fixtures from the Python reference implementation.
 
 Run from the repository root while ``src/hcmai/retrieval`` and
 ``src/hcmai/temporal`` still exist:

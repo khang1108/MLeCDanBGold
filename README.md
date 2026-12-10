@@ -1,209 +1,175 @@
-# MLeCDanBGold — Multimodal Video Retrieval for VBS & HCMAI
+# SHI
 
-MLeCDanBGold is an interactive multimodal video retrieval and reasoning system developed by team MLeCDanBGold from Ho Chi Minh University of Science (HCMUS) for the **Video Browser Showdown (VBS)** and **HCMAI 2026**. It allows search operators to query large-scale video archives using natural language, image similarity, and metadata filters, inspect synchronized keyframe evidence, and submit validated answers directly to competition evaluation servers.
+SHI is an interactive video retrieval system for Known-Item Search at the Video
+Browser Showdown (VBS). An operator describes a moment as an ordered list of
+events. SHI finds the video and timestamp where those events happen in that
+order, and submits the answer to the DRES evaluation server.
 
-<p align="center">
-  <img src="docs/assets/search_demo.gif" alt="Search Process Demo" width="100%" />
-</p>
+The flow has three steps:
 
----
+1. **Query Hypothesis.** An LLM splits the query into events. Each event is
+   copied word for word from the query. The operator edits the events before
+   searching.
+2. **Search.** Search scores every frame against every event using visual,
+   caption ("FrameContext") and speech (ASR) evidence. It then decodes the best
+   chronological path per video.
+3. **EventTrail.** The operator keeps, swaps or rejects the frame chosen for
+   an event. The path is re-decoded instantly from the stored evidence of that
+   search.
 
-## 1. What This Is
+## Running it
 
-At video retrieval competitions, operators search across hundreds of thousands of video keyframes under strict time limits. MLeCDanBGold solves this through a multi-stage retrieval engine paired with an operator-first search interface:
+You need:
 
-- **Multimodal Retrieval**: Searches visual keyframes and multimodal evidence using dense visual embeddings (SigLIP2), multilingual text embeddings (BGE-M3), lexical BM25 search, and Reciprocal Rank Fusion (RRF) across specialist modalities (captions, OCR, detected objects, and timestamped ASR transcripts).
-- **Competition Task Families**:
-  - **KIS (Known-Item Search)**: Locate a target scene and submit its canonical `video_id` and millisecond `timestamp_ms`.
-  - **AVS (Ad-hoc Video Search)**: Retrieve all video segments matching a visual activity description.
-  - **VQA (Video Question Answering)**: Answer free-form or multi-choice natural-language questions grounded in video evidence.
-  - **TRAKE**: Localize and align ordered sequences of temporal events across long video timelines.
-- **DRES v2 Integration**: Connects directly to the Distributed Retrieval Evaluation Server (DRES), tracks active competition tasks, manages operator sessions, and submits point or range answers.
+- Rust (stable, 2021 edition; tested with rustc 1.100) and `ffmpeg` on `PATH`.
+- Node.js (tested with v26) and npm for the UI.
+- Model servers that speak OpenAI-compatible HTTP. SHI never runs models
+  itself.
+  - A VLM for FrameContext (`/v1/chat/completions`), e.g. vLLM with Qwen3-VL.
+  - SigLIP2 and BGE-M3 on `/v1/embeddings`. SigLIP2 must accept base64 image
+    data URIs.
+  - A Whisper-compatible `/v1/audio/transcriptions` that returns `verbose_json`.
+  - Optional: a chat LLM with `json_schema` output for Query Hypothesis.
+    Without it, the whole query becomes one event.
 
----
-
-## 2. Running It
-
-### Prerequisites
-
-- **Python 3.11+** (tested with Python 3.12)
-- **Node.js 18+** and **npm**
-- **FFmpeg** (for video streaming and asset processing)
-
-### Setup & Launch
-
-#### 1. Environment & Dependencies
-
-Clone the repository and set up the Python virtual environment (named `aic` per repository convention):
+Configure:
 
 ```bash
-git clone https://github.com/khang1108/MLeCDanBGold.git
-cd MLeCDanBGold
-
-# Create and activate virtual environment
-python3 -m venv aic
-source aic/bin/activate
-
-# Install backend dependencies
-pip install --upgrade pip
-pip install -e ".[embedding,reranking,dev]"
-
-# Configure environment variables
-cp .env.example .env
+cp shi.toml.example shi.toml   # model endpoints, paths, optional [serve] and [dres]
+cp .env.example .env           # secrets: model API keys, DRES operator logins
+cp frontend/.env.example frontend/.env
 ```
 
-Ensure `.env` contains the correct paths to your frame metadata (`artifacts/frame_store/frames.parquet`), FAISS indexes (`artifacts/indexes/`), and any remote inference endpoints.
-
-#### 2. Start Backend Services
-
-Run the services in two separate terminals:
+Ingest a folder of videos into a collection. Every step can be resumed: re-run
+it and it skips finished work.
 
 ```bash
-# Terminal 1: Retrieval Server (hosts SigLIP2 models, FAISS indexes, BM25, and rankers)
-aic/bin/python -m hcmai.retrieval.serving.server --host 127.0.0.1 --port 8002
+cargo run --release -- ingest all --collection demo --videos /path/to/videos
 ```
+
+This writes `artifacts/demo/` with the following parts:
+
+- `raw/*.jsonl` holds keyframes, ASR, FrameContext and done-markers. It is the
+  source of truth.
+- `lance/` holds the LanceDB tables and indexes. It can be rebuilt from `raw/`.
+- The keyframe images.
+
+You can also run the steps one at a time: `ingest keyframes`, `asr`, `caption`,
+`embed`, `index`.
+
+Serve the API and start the UI:
 
 ```bash
-# Terminal 2: Public API Gateway (FastAPI server with route handling and session management)
-aic/bin/python -m uvicorn hcmai.app:app --host 127.0.0.1 --port 8000 --reload
+cargo run --release -- serve --collection demo     # http://127.0.0.1:8000
+cd frontend && npm install && npm start            # http://localhost:3000
 ```
 
-Verify backend health:
+You can try the search without the UI:
 
 ```bash
-curl -s http://127.0.0.1:8000/health
-# Expect: {"status":"ok","ready":true,"frame_store_loaded":true,"retriever_loaded":true,...}
+cargo run --release -- hypothesis --query "A man enters a kitchen, then opens the fridge."
+cargo run --release -- search --collection demo --event "a man enters a kitchen" --event "he opens the fridge"
 ```
 
-#### 3. Start Frontend UI
+### DRES
 
-In a third terminal:
+To submit to DRES, add a `[dres]` section to `shi.toml`. Then set
+`SHI_DRES_USERS_JSON` in `.env` to map each operator id to a DRES login. An
+operator enters their id in the UI, and the server logs in for them. The UI
+shows DRES's current task. Every submission is sent exactly once. If DRES does
+not answer, the result is reported as *unknown* and is never retried
+automatically.
+
+## Running the tests
 
 ```bash
-cd frontend
-npm ci
-npm start
+cargo test
+cargo clippy --all-targets -- -D warnings
+cd frontend && CI=true npx react-scripts test --watchAll=false
 ```
 
-Open `http://localhost:3000` in your browser.
+A healthy run has every test passing and clippy printing no warnings. The
+Rust tests cover:
 
-### VBS Participant Setup & Workspace Migration
+- the algorithms, against golden fixtures in `tests/fixtures/` that were
+  generated from the earlier Python reference;
+- the store, on temporary Lance tables;
+- the HTTP routes, in-process;
+- keyframe extraction, on a generated test video. This test needs `ffmpeg`.
 
-Set `HCMAI_DRES_USERS_JSON` on the backend to map each VBS participant ID to that participant’s DRES credentials. In each browser, connect its own participant ID; the backend keeps independent private sessions and never sends a DRES session ID to the browser. Set `HCMAI_DRES_MEDIA_ID_PREFIX_TO_STRIP` only when DRES media names require an exact leading-prefix removal; the backend maps canonical `video_id` to `mediaItemName`.
-
-Before a live round, test DRES submissions against the mock server. KIS and AVS submit one temporal answer per action using the selected `timestamp_ms`; VQA submits one text answer. Confirm the active task scope before sending, and freeze the deployed task configuration after the rehearsal.
-
-Before upgrading an existing deployment, create a backup of `runtime/workspace.sqlite3` if its retired answer data may still be needed. Schema v3 removes the old answer workspace, candidate, submission-attempt, and submission-file storage while preserving `query_history` and its viewed-frame values. Submission-file storage is retired; the database remains for query history.
-
----
-
-## 3. Running the Tests
-
-### Backend Tests
-
-Run unit and integration tests using `pytest` within the `aic` environment:
+The end-to-end tests call real servers, so they are `#[ignore]`d:
 
 ```bash
-aic/bin/pytest -v
+SHI_E2E_CONFIG=shi.toml cargo test --test e2e_smoke -- --ignored --nocapture
+# DRES login test additionally needs SHI_DRES_USERS_JSON and SHI_E2E_DRES_USER=<operator id>
 ```
 
-Healthy output example:
+Building the `lancedb` dependency uses a lot of memory. On a small machine, cap
+cargo, e.g. `systemd-run --user --scope -p MemoryMax=8G cargo test`.
+
+## How it's built
+
+There is one Rust crate, `shi`, with a single binary (`src/main.rs`). It has
+two halves that never run together:
+
+- **offline ingest**, which writes artifacts;
+- **online serving**, which only reads them.
 
 ```text
-tests/kis/test_initial_resolution_contract.py::test_initial_resolution_schema_contains_only_events PASSED
-tests/kis/test_initial_resolution_contract.py::test_initial_event_rejects_text_over_240_characters PASSED
-tests/kis/test_initial_resolution_contract.py::test_initial_resolution_rejects_too_many_events PASSED
-tests/kis/test_initial_resolution_contract.py::test_legacy_initial_semantic_models_are_not_exported PASSED
-============================== 4 passed in 0.39s ===============================
+src/
+  config.rs, constants.rs, ids.rs, paths.rs   config, shared constants, identity, artifact layout
+  models/       OpenAI-compatible HTTP clients (chat, embeddings, transcriptions)
+  ingest/       keyframes (ffmpeg), ASR, FrameContext, embeddings
+  store/        the only module touching LanceDB / Arrow; exposes plain structs
+  score/        tier 1 candidate videos, tier 2 exact event×frame matrix, calibration, fusion
+  decode/       chronological dynamic-programming path decoding
+  search.rs     end-to-end search; builds the Evidence Snapshot
+  snapshot.rs   bounded in-memory store of snapshots, for EventTrail
+  trail/        EventTrail constraints and alternatives
+  hypothesis/   LLM decomposition and grounding of events in the query text
+  dres.rs       DRES v2 client: sessions, current task, submission
+  api/          thin axum routes over the modules above
+frontend/       React UI: query editor, results grid, video inspector, EventTrail, submission
+docs/specs/     design spec (HTTP API contract in §6)
+paper/          the SHI paper
 ```
 
-### Frontend Tests
+Start reading at `search.rs` for retrieval and at `api/mod.rs` for the server.
+`AGENTS.md` lists the coding rules.
 
-Run the Jest test suite:
+## Decisions
 
-```bash
-npm --prefix frontend test -- --watchAll=false
-```
+- **No model inference in Rust.** Every model runs behind an OpenAI-compatible
+  HTTP server, so models can be swapped by editing config. The Rust build
+  stays free of GPU dependencies.
+- **Embedded LanceDB, no extra services.** One store handles vectors, BM25
+  full-text search and filters. There is no Elasticsearch, FAISS or Docker to
+  run during a competition.
+- **JSONL is the source of truth.** Expensive model outputs are appended to
+  `raw/*.jsonl`, so a crash never loses finished work. Lance tables can always
+  be rebuilt from them.
+- **Identity is `video_id` + `timestamp_ms`.** The timestamp comes from the
+  presentation time that ffmpeg reports (PTS). It is never computed from a
+  frame's position. This pair is exactly what DRES expects.
+- **Evidence stays separate.** Visual, FrameContext and ASR scores are kept per
+  channel. The fused matrix is just one more view. A failed model call leaves
+  an item *pending*, which is different from *evaluated with no match*.
+- **The server keeps almost no state.** Its only state is the Evidence
+  Snapshot of each recent search: a bounded LRU, held in RAM and lost on
+  restart. Event edits, undo and trail history live in the browser.
+  EventTrail re-decodes from the snapshot without touching the models or the
+  store, which makes it fast.
+- **DRES submissions are never retried.** A retry could double-submit and cost
+  points. A timeout is reported as *unknown*, and the operator decides. If
+  DRES has moved to another task, the submission is refused with
+  `task_changed`.
 
-Healthy output example:
+### Known gaps
 
-```text
-Test Suites: 36 passed, 36 total
-Tests:       240 passed, 240 total
-Snapshots:   0 total
-Time:        8.150 s
-Ran all test suites.
-```
-
----
-
-## 4. How It's Built
-
-The codebase is organized into backend services, retrieval pipelines, and a React frontend:
-
-```text
-HCMAI_2026/
-├── src/hcmai/
-│   ├── api/                 # FastAPI routers (/api/v1/kis, /api/v1/search, /health, DRES proxy)
-│   ├── common/              # Shared data contracts, Pydantic schemas, and configuration
-│   ├── data/                # FrameStore parquet reader and specialist evidence stores (OCR, ASR, Captions)
-│   ├── retrieval/           # SigLIP2 visual embeddings, FAISS vector search, BM25, and RRF fusion
-│   │   └── serving/         # Dedicated retrieval daemon running on port 8002
-│   ├── temporal/            # Temporal alignment and sequence search (TRAKE)
-│   ├── vbs/                 # DRES API client, participant authentication, and submission queue
-│   └── app.py               # Application factory
-├── frontend/                # React single-page application
-│   ├── src/features/search/ # Search workspace, FilterBar, and keyframe grid
-│   ├── src/features/kis/    # KIS assistant panel with query decomposition and event composer
-│   ├── src/features/frames/ # FrameBox gallery, detail inspect modal, and submission controls
-│   └── src/api/             # Typed HTTP client communicating with FastAPI backend
-├── configs/                 # Baseline YAML configurations and modality weights
-├── docs/assets/             # Visual demo recordings and architectural figures
-├── tests/                   # Hand-checkable unit, contract, and integration tests
-└── README.md
-```
-
-- **`src/hcmai/api/`**: Keeps routers thin. Dispatches incoming search queries to pipeline workflows and handles DRES answer forwarding.
-- **`src/hcmai/retrieval/`**: Owns vector indexing, cross-modal embedding projection, and hybrid rank fusion. Preserves modality provenance for debugging.
-- **`src/hcmai/temporal/`**: Localizes ordered events in time, materializing temporal candidates without rewriting frame IDs.
-- **`frontend/`**: Interactive operator workspace with real-time query refinement, latency counters, and keyframe inspection.
-
----
-
-## 5. Decisions & Invariants
-
-1. **Decoupled Retrieval Serving**: Heavy model weights (SigLIP2, FAISS indexes, BM25 corpus) are isolated in `hcmai.retrieval.serving.server` (:8002). The public FastAPI backend (:8000) connects over HTTP, enabling fast frontend and router iteration with `--reload` without reloading multi-gigabyte models on code edits.
-2. **Canonical Identity Invariants**: Frame identity (`video_id`, `frame_id`, `frame_idx`, `timestamp_ms`) is immutable across all ranking, reranking, and fusion stages. Deduplication never collapses distinct timestamps, and models cannot fabricate arbitrary IDs.
-3. **Deterministic FrameContext**: Specialist evidence (OCR text, generated captions, detected object labels) is indexed separately and joined into a deterministic `FrameContext` view rather than lossily flattened into an anonymous text blob.
-4. **Stateless Revisioned KIS Search**: Each search request explicitly provides an `expected_revision` and a semantic operation (`initial_resolve`, `patch_events`, `global_rewrite`, or `search_only`), guaranteeing reproducible state without server-side conversation leaks.
-5. **Client-Private DRES Sessions**: DRES credentials remain secured in the backend (`HCMAI_DRES_USERS_JSON`). Operators connect via their participant ID, and the backend routes answers through that participant's private DRES session while logging retrieval interactions (`X-DRES-Log-Status`).
-
-### Known Limitations
-
-- **ASR Alignment**: Speech transcripts are indexed as timestamped temporal segments rather than frame-native tokens; speech proximate to a keyframe may describe background sound rather than on-screen objects.
-- **Remote Inference Gateway**: When `HCMAI_LLM_BASE_URL` is unreachable or unconfigured, the system falls back to rule-based intent parsing without stopping core vector search.
-
----
-
-## 6. VBS Competition Runbook
-
-### Migration Archive Notice
-
-Before migration, stop the backend and create a backup of `runtime/workspace.sqlite3` in a timestamped archive in the operator’s protected backup location. The legacy submission-file workflow and its stored data are retired by this migration; keep the archive in case an older deployment needs to be restored. Do not copy the database into the frontend or publish it with a public build.
-
-### Prepare and Rehearse
-
-1. On the backend only, set `HCMAI_DRES_BASE_URL` to the organizer’s test DRES endpoint and configure `HCMAI_DRES_USERS_JSON` as the mapping from each VBS `user_id` to its DRES username/password. Keep this JSON in a protected backend environment file or secret store. A browser submits only its VBS user ID; never put credentials or a DRES session in frontend configuration.
-2. Verify every HCMAI `video_id` against the organizer’s exact DRES `mediaItemName`. Confirm `HCMAI_DRES_MEDIA_ID_PREFIX_TO_STRIP` against known media before setting it; do not infer the mapping from display labels or `frame_idx`. Save and review the verified mapping before rehearsal.
-3. Start the backend against test DRES. In each browser, enter the assigned VBS user ID and wait for the connected state before opening the shared answer workspace. Confirm separate browsers converge on the same candidates. The official current-task response has no task ID: HCMAI derives a deterministic `task_scope_key` from its evaluation and task-template fields for internal workspace isolation only. DRES submissions send the freshly resolved `taskName`; the internal key is never sent upstream. Existing workspace DB v1 rows migrate as `legacy-unverified` and require an explicit clear-and-switch before use with a current official task.
-4. Against test DRES, submit one KIS FRAME captured from live playback and one added from a FrameCard. Confirm the reviewed `timestamp_ms` is exact and DRES receives a point answer with `start == end`. Submit one VQA TEXT answer and confirm the answer contains text only. Add several AVS frames and confirm one ordered batch reaches DRES in a single request. DRES HTTP 200/202 success must include a verdict (`CORRECT`, `WRONG`, `INDETERMINATE`, or `UNDECIDABLE`); `accepted` means DRES processed the submission, not that the answer was correct.
-5. With each assigned user connected to test DRES, run text search, image search, and Filter. Confirm the header and indicator report `Log sent`; make one controlled logging-failure check and confirm retrieval still displays results with `Last log failed`.
-6. After the rehearsal passes, freeze the verified media mapping, evaluation settings, indexes, backend/frontend revisions, and non-secret environment configuration. Keep credentials in the backend secret store; each successful search is logged with the connected participant's DRES session.
-
----
-
-## Authors & Intellectual Property
-
-Developed by team **MLeCDanBGold** — **Ho Chi Minh University of Science, VNU-HCM (HCMUS)** for HCMAI and VBS.
-
-Copyright © 2026 Team MLeCDanBGold. All Rights Reserved.
+- There is no evaluation command yet. Recall and hit-rate measurement
+  (`shi eval`) is the next step.
+- Search has not been measured on collections large enough to use the
+  approximate vector index (above 100,000 rows). Below that size it scans
+  exactly.
+- The live LLM, live DRES and full-scale model-server paths have only the
+  ignored smoke tests. They have not been verified in a real session.

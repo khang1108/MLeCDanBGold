@@ -1,4 +1,7 @@
-"""Generate golden fixtures for Plan 3 (EventTrail + Query Hypothesis grounding).
+"""HISTORICAL: the Python reference was deleted after commit e455626; check out
+that commit to re-run this script.
+
+Generate golden fixtures for Plan 3 (EventTrail + Query Hypothesis grounding).
 
 Runs the Python reference that the Rust port replaces and writes JSON under
 tests/fixtures/plan3/. Re-run only while the Python reference still exists:
