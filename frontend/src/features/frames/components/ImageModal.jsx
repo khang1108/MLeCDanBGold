@@ -10,6 +10,8 @@ import {
 import { frameUrl, listVideoFrames, nearestFrame } from "../../../api/media";
 
 const MILLISECONDS_PER_SECOND = 1000;
+/** Event focused when the explorer opens if the clicked frame is not on the path. */
+const FIRST_EVENT_INDEX = 0;
 
 // The player page endpoint returns HTML, so the inspector uses the raw MP4
 // stream and seeks native media time to the selected canonical timestamp.
@@ -49,6 +51,15 @@ const ImageModal = ({
   );
   const [playbackTime, setPlaybackTime] = useState(targetTime);
   const [activeFrameId, setActiveFrameId] = useState(frame.frame_id);
+
+  // Open the trail focused on the clicked frame's event, so the explorer shows
+  // that event's alternatives from a real decode instead of an empty list.
+  const openExplorer = () => {
+    const context = trailContext || eventTrail.context;
+    const clicked = context?.path?.frame_ids?.indexOf(frame.frame_id) ?? -1;
+    eventTrail.open(context);
+    eventTrail.focusEvent?.(clicked >= 0 ? clicked : FIRST_EVENT_INDEX);
+  };
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [fitMode, setFitMode] = useState('contain'); // 'contain' | 'cover'
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -568,7 +579,7 @@ const ImageModal = ({
                       <button
                         type="button"
                         className="btn-trail-row-start inspector-action-btn"
-                        onClick={() => eventTrail.open(trailContext || eventTrail.context)}
+                        onClick={openExplorer}
                         disabled={eventTrail.pending}
                         title="Explore timeline alignment with Hypothesis Explorer"
                         aria-label="Explore"

@@ -320,7 +320,11 @@ test('search, inspect and Reject E1 re-decodes the snapshot and shows the new fr
   await screen.findByTestId('query-hypothesis-editor');
   fireEvent.click(document.querySelector('.query-search-btn'));
   fireEvent.click(await screen.findByAltText('Frame V01/5000'));
+  // Explore decodes once with focus on E1 (the unchanged path), then Reject re-decodes.
+  decodeTrail.mockResolvedValueOnce({ status: 'ok', path, alternatives: [] });
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  await waitFor(() => expect(decodeTrail).toHaveBeenCalledWith(expect.objectContaining({ focusEvent: 0 })));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Reject' })).not.toBeDisabled());
   fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
   await waitFor(() => expect(decodeTrail).toHaveBeenCalledWith(expect.objectContaining({
     snapshotId: 'snap-1', videoId: 'V01', anchors: [null], rejectedFrames: [['V01/5000']], exclusions: [[]],

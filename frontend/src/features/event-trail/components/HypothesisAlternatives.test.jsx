@@ -23,7 +23,7 @@ test('renders canonical thumbnails, time, score and current badge', () => {
   render(<HypothesisAlternatives alternatives={alternatives} />);
   expect(screen.getByText('Current')).toBeInTheDocument();
   expect(screen.getByText('70.00s')).toBeInTheDocument();
-  expect(screen.getByText('Score: 0.88')).toBeInTheDocument();
+  expect(screen.getByText('Score: 0.880')).toBeInTheDocument();
   expect(screen.getByAltText('Alternative frame v/1000')).toHaveAttribute('src', expect.stringContaining('/frames/v/1000'));
 });
 

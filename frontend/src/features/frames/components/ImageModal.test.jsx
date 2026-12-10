@@ -371,6 +371,23 @@ test('Explore opens the selected search context without a request wrapper', () =
   expect(open).toHaveBeenCalledWith(context);
 });
 
+test('Explore focuses the clicked frame\'s event so alternatives load from a decode', () => {
+  const open = jest.fn();
+  const focusEvent = jest.fn();
+  const onPath = { ...frame, frame_id: 'L21_V001/7000', video_id: 'L21_V001', timestamp_ms: 7000 };
+  render(<ImageModal frame={onPath} onClose={jest.fn()} trailContext={context} eventTrail={{ context, open, focusEvent }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  expect(open).toHaveBeenCalledWith(context);
+  expect(focusEvent).toHaveBeenCalledWith(1);
+});
+
+test('Explore falls back to the first event when the frame is not on the path', () => {
+  const focusEvent = jest.fn();
+  render(<ImageModal frame={frame} onClose={jest.fn()} trailContext={context} eventTrail={{ context, open: jest.fn(), focusEvent }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  expect(focusEvent).toHaveBeenCalledWith(0);
+});
+
 test('renders path events and sends index-based focus and feedback', () => {
   const eventTrail = trail();
   render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={eventTrail} />);
