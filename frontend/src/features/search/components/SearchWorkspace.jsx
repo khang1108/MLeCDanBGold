@@ -3,20 +3,8 @@
  *
  * Retrieval contracts remain owned by the existing API modules.
  */
-import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { searchKis, uploadKisImage } from '../../../api/kis';
-import { searchAvs } from '../../../api/avs';
-import { getCurrentDresTask } from '../../../api/submissions';
-import {
-  AvsHarvestGrid,
-  AvsSelectionBar,
-  AvsSelectionDrawer,
-  AvsSubmitDialog,
-  useAvsSubmission,
-  avsSelectionReducer,
-  candidateToTemporalAnswer,
-  createInitialAvsSelectionState,
-} from '../../avs';
 import { openFeedbackSession, sendFeedbackTurn, undoFeedback } from '../../../api/feedback';
 import {
   openQueryHypothesis,
@@ -56,26 +44,12 @@ import {
   resetFeedbackSession,
 } from '../../kis/feedbackSession';
 import { parseComposerDraft } from '../../kis/parser';
-import { filterFrames } from '../../../api/filter';
-import FilterPagination from '../../filter/components/FilterPagination';
 import FramesBox from '../../frames/components/FramesBox';
-import HcmusWatermarkBadge from '../../frames/components/HcmusWatermarkBadge';
-import GifLoaderOverlay from './GifLoaderOverlay';
 import ToolBox from '../../search-controls/components/ToolBox';
 
 export const parseRetrievalDescription = (description) => {
   const query = description.trim();
   return query ? { query } : null;
-};
-
-const parseObjectInput = (raw) => {
-  if (!raw || !raw.trim()) return [];
-  return raw.split(',').map((part) => {
-    const trimmed = part.trim();
-    if (!trimmed) return null;
-    if (trimmed.includes(':')) return { value: trimmed };
-    return { value: `${trimmed}: 1` };
-  }).filter(Boolean);
 };
 
 const DEFAULT_CHAT_WIDTH = 340;
@@ -101,13 +75,9 @@ const SearchWorkspace = ({
   onEventTrailInvalidated,
   eventTrailAnnotations = {},
   eventTrail = null,
-  workspaceMode = 'KIS',
-  onToggleMode,
   selectedTask = null,
   setSelectedTask,
   evaluations = [],
-  onSessionRejected,
-  onAvsSelectionChange,
 }) => {
   const notifyEventTrailInvalidated = useCallback(() => {
     onEventTrailInvalidated?.();
@@ -125,93 +95,10 @@ const SearchWorkspace = ({
   const [searchLatencyMs, setSearchLatencyMs] = useState(null);
   const [error, setError] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
-  const [filterFolderId, setFilterFolderId] = useState('');
-  const [filterVideoId, setFilterVideoId] = useState('');
-  const [filterTitle, setFilterTitle] = useState('');
-  const [filterAsr, setFilterAsr] = useState('');
-  const [filterOcr, setFilterOcr] = useState('');
-  const [filterObject, setFilterObject] = useState('');
-  const [filterPageId, setFilterPageId] = useState(1);
-  const [filterTotalPages, setFilterTotalPages] = useState(0);
-  const [appliedFilterParams, setAppliedFilterParams] = useState(null);
   const requestRef = useRef(null);
   const liveEventTrailContextRef = useRef(null);
   const prevControlsRef = useRef({ topK, useDense, useBm25 });
-  const filterFolderIdRef = useRef(null);
-  const filterVideoIdRef = useRef(null);
-  const filterTitleRef = useRef(null);
-  const filterAsrRef = useRef(null);
-  const filterOcrRef = useRef(null);
-  const filterObjectRef = useRef(null);
   const localQueryInputRef = useRef(null);
-
-  // AVS State & Submissions
-  const [avsResults, setAvsResults] = useState([]);
-  const [avsResponse, setAvsResponse] = useState(null);
-  const [selectionState, dispatchSelection] = useReducer(
-    avsSelectionReducer,
-    undefined,
-    createInitialAvsSelectionState,
-  );
-  const [scopeConflict, setScopeConflict] = useState(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isSubmitDialogOpen, setIsSubmitDialogOpen] = useState(false);
-  const [activeBatch, setActiveBatch] = useState(null);
-  const pendingTaskSwitchRef = useRef(null);
-
-  const avsSubmission = useAvsSubmission({
-    userId,
-    selectedTask,
-    taskScopeKey: selectionState.taskScopeKey,
-    onSessionRejected,
-  });
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    const resolveScope = async () => {
-      try {
-        const dresTask = await getCurrentDresTask(userId, {
-          evaluationId: selectedTask?.evaluationId,
-          taskName: selectedTask?.taskName,
-        });
-        if (isCancelled) return;
-
-        const liveScopeKey = dresTask?.task_scope_key || (selectedTask ? `${selectedTask.evaluationId}:${selectedTask.taskName}` : null);
-        if (!liveScopeKey) return;
-
-        if (pendingTaskSwitchRef.current) {
-          pendingTaskSwitchRef.current = null;
-          dispatchSelection({ type: 'RESET_FOR_SCOPE', taskScopeKey: liveScopeKey });
-          setScopeConflict(null);
-        } else if (selectionState.taskScopeKey === null) {
-          dispatchSelection({ type: 'BIND_SCOPE', taskScopeKey: liveScopeKey });
-          setScopeConflict(null);
-        } else if (selectionState.taskScopeKey !== liveScopeKey) {
-          if (selectionState.pending.size > 0) {
-            setScopeConflict(
-              `Task scope changed on the server (${liveScopeKey} != ${selectionState.taskScopeKey}). Selections are locked.`
-            );
-          } else {
-            dispatchSelection({ type: 'RESET_FOR_SCOPE', taskScopeKey: liveScopeKey });
-            setScopeConflict(null);
-          }
-        } else {
-          setScopeConflict(null);
-        }
-      } catch (err) {
-        if (!isCancelled && err?.status === 401) {
-          onSessionRejected?.();
-        }
-      }
-    };
-
-    resolveScope();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [userId, selectedTask, selectionState.taskScopeKey, selectionState.pending.size, onSessionRejected]);
 
   const [gridSize, setGridSize] = useState(() => {
     try {
@@ -385,89 +272,6 @@ const SearchWorkspace = ({
     }
   }, [queryInputRef]);
 
-  const submitFilter = useCallback(async ({ pageId = 1, overrideParams = null } = {}) => {
-    const paramsToUse = overrideParams || {
-      folderId: filterFolderId.trim(),
-      videoId: filterVideoId.trim(),
-      filters: {
-        title: filterTitle.trim(),
-        asr: filterAsr.trim(),
-        ocr: filterOcr.trim(),
-        caption: '',
-        objects: parseObjectInput(filterObject),
-      },
-    };
-
-    const hasCriteria = paramsToUse.folderId || paramsToUse.videoId
-      || Object.values(paramsToUse.filters).some((v) => (Array.isArray(v) ? v.length > 0 : Boolean(v)));
-    if (!hasCriteria && !overrideParams) return;
-
-    requestRef.current?.abort();
-    liveEventTrailContextRef.current = null;
-    notifyEventTrailInvalidated();
-    const controller = new AbortController();
-    requestRef.current = controller;
-
-    setIsSearching(true);
-    setError(null);
-    setWarnings([]);
-    setResultType('filter');
-
-    try {
-      const capturedUserId = typeof userId === 'string' ? userId.trim() : '';
-      const startTime = performance.now();
-      const response = await filterFrames({
-        folderId: paramsToUse.folderId,
-        videoId: paramsToUse.videoId,
-        filters: paramsToUse.filters,
-        pageId,
-        userId: capturedUserId,
-        signal: controller.signal,
-      });
-
-      if (controller.signal.aborted) return;
-      const elapsed = Math.round(performance.now() - startTime);
-
-      setFrames(response.results || []);
-      setKisEvents([]);
-      setSearchLatencyMs(elapsed);
-      setWarnings(response.warnings || []);
-      setFilterPageId(response.page_id || pageId);
-      setFilterTotalPages(response.total_pages || 0);
-      setAppliedFilterParams(paramsToUse);
-    } catch (requestError) {
-      if (requestError.name === 'AbortError') return;
-      setFrames([]);
-      setError(requestError.message || 'Failed to contact filter API');
-    } finally {
-      if (requestRef.current === controller) {
-        requestRef.current = null;
-        setIsSearching(false);
-      }
-    }
-  }, [
-    filterAsr,
-    filterFolderId,
-    filterObject,
-    filterOcr,
-    filterTitle,
-    filterVideoId,
-    notifyEventTrailInvalidated,
-    userId,
-  ]);
-
-  const handleClearFilter = useCallback(() => {
-    setFilterFolderId('');
-    setFilterVideoId('');
-    setFilterTitle('');
-    setFilterAsr('');
-    setFilterOcr('');
-    setFilterObject('');
-    setFilterPageId(1);
-    setFilterTotalPages(0);
-    setAppliedFilterParams(null);
-  }, []);
-
   const openCanonicalFrame = useCallback((frame) => {
     const trailContext = (
       resultType === 'retrieval'
@@ -494,79 +298,6 @@ const SearchWorkspace = ({
   const handleOpenSubmission = useCallback((payload) => {
     onOpenSubmission?.(payload);
   }, [onOpenSubmission]);
-
-  const handleToggleCandidate = useCallback((candidate) => {
-    dispatchSelection({ type: 'TOGGLE', candidate });
-  }, []);
-
-  const handleInspectCandidate = useCallback((candidate) => {
-    openCanonicalFrame(candidate);
-  }, [openCanonicalFrame]);
-
-  const handleRemoveCandidate = useCallback((candidateId) => {
-    dispatchSelection({ type: 'REMOVE', candidateId });
-  }, []);
-
-  const handleClearPending = useCallback(() => {
-    dispatchSelection({ type: 'CLEAR_PENDING' });
-  }, []);
-
-  // Broadcast AVS selection state so App and ImageModal stay in sync
-  useEffect(() => {
-    onAvsSelectionChange?.({
-      pending: selectionState.pending,
-      submitted: selectionState.submitted,
-      onToggle: handleToggleCandidate,
-    });
-  }, [selectionState.pending, selectionState.submitted, handleToggleCandidate, onAvsSelectionChange]);
-
-  const handleOpenAvsSubmit = useCallback(() => {
-    if (selectionState.pending.size === 0) return;
-    setActiveBatch(null);
-    setIsSubmitDialogOpen(true);
-  }, [selectionState.pending.size]);
-
-  const handleConfirmAvsSubmit = useCallback(async () => {
-    const candidates = [...selectionState.pending.values()];
-    const candidateIds = candidates.map((c) => c.candidate_id || c.frame_id);
-    const answers = candidates.map((c) => candidateToTemporalAnswer(c));
-    const batch = { candidateIds, answers };
-    setActiveBatch(batch);
-
-    const result = await avsSubmission.submitBatch(batch);
-
-    if (result?.error?.code === 'TASK_SCOPE_MISMATCH' || result?.error?.status === 409) {
-      setIsSubmitDialogOpen(false);
-      setScopeConflict('Task scope changed on the server. Selections are locked.');
-      return;
-    }
-
-    if (result?.state === 'RECORDED') {
-      dispatchSelection({ type: 'RECORDED', candidateIds });
-      setIsSubmitDialogOpen(false);
-    } else if (result?.state === 'UNKNOWN') {
-      dispatchSelection({ type: 'UNKNOWN', candidateIds });
-    }
-  }, [selectionState.pending, avsSubmission]);
-
-  const handleRetryUnknown = useCallback(async () => {
-    const confirmed = window.confirm('I verified DRES state and want to retry this exact batch.');
-    if (confirmed && activeBatch) {
-      const result = await avsSubmission.retryUnknown(activeBatch);
-      if (result?.state === 'RECORDED') {
-        dispatchSelection({ type: 'RECORDED', candidateIds: activeBatch.candidateIds });
-        setIsSubmitDialogOpen(false);
-      }
-    }
-  }, [activeBatch, avsSubmission]);
-
-  const handleMarkUnknownRecorded = useCallback(() => {
-    dispatchSelection({ type: 'MARK_UNKNOWN_RECORDED' });
-    avsSubmission.resetOutcome();
-    setIsSubmitDialogOpen(false);
-  }, [avsSubmission]);
-
-  const isSelectionDisabled = Boolean(scopeConflict) || Boolean(selectionState.unknownBatch);
 
   const handleFeedbackTurn = useCallback(async (message) => {
     const activeSnapshotId = liveEventTrailContextRef.current?.snapshotId || feedbackSession.evidenceSnapshotId;
@@ -863,67 +594,6 @@ const SearchWorkspace = ({
 
     const draftText = (kisSession.draft || '').trim();
 
-    if (workspaceMode === 'AVS') {
-      if (!draftText) return;
-
-      requestRef.current?.abort();
-      const controller = new AbortController();
-      requestRef.current = controller;
-
-      setIsSearching(true);
-      setError(null);
-      setWarnings([]);
-      setResultType('avs');
-      onQueryChange?.(draftText);
-
-      const startTime = performance.now();
-      try {
-        const response = await searchAvs({
-          query: draftText,
-          pageSize: topK || 80,
-          userId: typeof userId === 'string' ? userId.trim() : undefined,
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted) return;
-        const elapsed = Math.round(performance.now() - startTime);
-
-        setAvsResults(response.results || []);
-        setAvsResponse(response);
-        setSearchLatencyMs(elapsed);
-        setKisSession((prev) => ({ ...prev, draft: '' }));
-
-        setFeedbackSession({
-          ...createInitialFeedbackSession(),
-          status: 'applied',
-          messages: [
-            {
-              id: `msg_avs_${Date.now()}`,
-              role: 'user',
-              text: draftText,
-            },
-            {
-              id: `msg_avs_resp_${Date.now()}`,
-              role: 'assistant',
-              text: `Found ${response.results?.length || 0} candidate keyframes across ${response.unique_videos || 0} videos. Use checkboxes in the grid to harvest candidates into your basket.`,
-            },
-          ],
-          results: response.results || [],
-          canUndo: false,
-        });
-      } catch (err) {
-        if (err.name === 'AbortError') return;
-        setAvsResults([]);
-        setAvsResponse(null);
-        setError(err.message || 'AVS Search failed');
-      } finally {
-        if (requestRef.current === controller) {
-          requestRef.current = null;
-          setIsSearching(false);
-        }
-      }
-      return;
-    }
-
     let prepared;
     let queryHypothesisSessionId = queryHypothesisState.sessionId || null;
     const hasStagedImages = Object.keys(kisSession.stagedImages || {}).length > 0;
@@ -1148,7 +818,6 @@ const SearchWorkspace = ({
     useDense,
     userId,
     handleFeedbackTurn,
-    workspaceMode,
   ]);
 
   const handleSearchQueryHypothesis = useCallback(() => {
@@ -1161,11 +830,11 @@ const SearchWorkspace = ({
     const controlsChanged = prev.topK !== topK || prev.useDense !== useDense || prev.useBm25 !== useBm25;
     prevControlsRef.current = { topK, useDense, useBm25 };
 
-    if (controlsChanged && kisSession.currentIntent && !kisSession.draft?.trim() && !isSearching && workspaceMode === 'KIS') {
+    if (controlsChanged && kisSession.currentIntent && !kisSession.draft?.trim() && !isSearching) {
       setFeedbackSession(resetFeedbackSession());
       submit();
     }
-  }, [topK, useDense, useBm25, kisSession.currentIntent, kisSession.draft, isSearching, submit, workspaceMode]);
+  }, [topK, useDense, useBm25, kisSession.currentIntent, kisSession.draft, isSearching, submit]);
 
   const handleNewSearch = useCallback(() => {
     requestRef.current?.abort();
@@ -1177,17 +846,14 @@ const SearchWorkspace = ({
     setQueryHypothesisState(createInitialQueryHypothesisState());
     onQueryRevisionChange?.(null);
     setFeedbackSession(resetFeedbackSession());
-    handleClearFilter();
     setFrames([]);
     setKisEvents([]);
-    setAvsResults([]);
-    setAvsResponse(null);
     setWarnings([]);
     setResultType(null);
     setError(null);
     setSearchLatencyMs(null);
     onQueryChange?.('');
-  }, [handleClearFilter, notifyEventTrailInvalidated, onQueryChange, onQueryRevisionChange]);
+  }, [notifyEventTrailInvalidated, onQueryChange, onQueryRevisionChange]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -1268,71 +934,6 @@ const SearchWorkspace = ({
         return;
       }
 
-      // 6. Ctrl + Shift + 1 / 2 -> Switch search mode (1: KIS, 2: AVS)
-      if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
-        const key = event.key;
-        const code = event.code;
-        if (key === '1' || key === '!' || code === 'Digit1' || code === 'Numpad1') {
-          event.preventDefault();
-          event.stopPropagation();
-          onToggleMode?.('KIS');
-          return;
-        }
-        if (key === '2' || key === '@' || code === 'Digit2' || code === 'Numpad2') {
-          event.preventDefault();
-          event.stopPropagation();
-          onToggleMode?.('AVS');
-          return;
-        }
-      }
-
-      // 7. Ctrl + 1..6 -> Focus filter inputs
-      if (event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
-        const key = event.key;
-        const code = event.code;
-        if (key === '1' || code === 'Digit1') {
-          event.preventDefault();
-          event.stopPropagation();
-          filterFolderIdRef.current?.focus();
-          filterFolderIdRef.current?.select?.();
-          return;
-        }
-        if (key === '2' || code === 'Digit2') {
-          event.preventDefault();
-          event.stopPropagation();
-          filterVideoIdRef.current?.focus();
-          filterVideoIdRef.current?.select?.();
-          return;
-        }
-        if (key === '3' || code === 'Digit3') {
-          event.preventDefault();
-          event.stopPropagation();
-          filterTitleRef.current?.focus();
-          filterTitleRef.current?.select?.();
-          return;
-        }
-        if (key === '4' || code === 'Digit4') {
-          event.preventDefault();
-          event.stopPropagation();
-          filterAsrRef.current?.focus();
-          filterAsrRef.current?.select?.();
-          return;
-        }
-        if (key === '5' || code === 'Digit5') {
-          event.preventDefault();
-          event.stopPropagation();
-          filterOcrRef.current?.focus();
-          filterOcrRef.current?.select?.();
-          return;
-        }
-        if (key === '6' || code === 'Digit6') {
-          event.preventDefault();
-          event.stopPropagation();
-          filterObjectRef.current?.focus();
-          filterObjectRef.current?.select?.();
-          return;
-        }
-      }
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
@@ -1345,100 +946,11 @@ const SearchWorkspace = ({
     handleToggleOptions,
     handleNewSearch,
     focusQueryInput,
-    onToggleMode,
   ]);
 
   const getFrameClassName = useCallback(() => '', []);
 
   const renderResults = () => {
-    if (workspaceMode === 'AVS') {
-      const hasSearchedAvs = Boolean(avsResponse || avsResults.length > 0);
-
-      return (
-        <div className="frames-results-shell avs-workspace-results">
-          {scopeConflict && (
-            <div className="avs-status-message error" role="alert">
-              {scopeConflict}
-            </div>
-          )}
-
-          {isSearching ? (
-            <div className="avs-loader-container">
-              <GifLoaderOverlay isVisible={true} />
-            </div>
-          ) : error ? (
-            <div className="avs-status-message error" role="alert">
-              {error}
-            </div>
-          ) : avsResults.length === 0 ? (
-            hasSearchedAvs ? (
-              <div className="avs-status-message empty">
-                No candidates found matching your query.
-              </div>
-            ) : (
-              <div className="avs-watermark-container">
-                <HcmusWatermarkBadge />
-              </div>
-            )
-          ) : (
-            <>
-              <div className="avs-results-summary">
-                Showing {avsResults.length} candidates from{' '}
-                {avsResponse?.unique_videos ?? 0} videos (pool size:{' '}
-                {avsResponse?.candidate_pool_size ?? avsResults.length})
-              </div>
-              <AvsHarvestGrid
-                candidates={avsResults}
-                pending={selectionState.pending}
-                submitted={selectionState.submitted}
-                selectionDisabled={isSelectionDisabled}
-                onToggle={handleToggleCandidate}
-                onInspect={handleInspectCandidate}
-              />
-            </>
-          )}
-
-          <AvsSelectionBar
-            pending={selectionState.pending}
-            onReview={() => setIsDrawerOpen(true)}
-            onClear={handleClearPending}
-            onSubmit={handleOpenAvsSubmit}
-            isSubmitting={avsSubmission.status === 'SUBMITTING'}
-            disabled={isSelectionDisabled}
-          />
-
-          <AvsSelectionDrawer
-            isOpen={isDrawerOpen}
-            onClose={() => setIsDrawerOpen(false)}
-            pending={selectionState.pending}
-            onRemove={handleRemoveCandidate}
-            onInspect={handleInspectCandidate}
-            disabled={isSelectionDisabled}
-          />
-
-          <AvsSubmitDialog
-            isOpen={isSubmitDialogOpen}
-            onClose={() => {
-              setIsSubmitDialogOpen(false);
-              avsSubmission.resetOutcome();
-            }}
-            onConfirm={handleConfirmAvsSubmit}
-            candidateCount={activeBatch ? activeBatch.candidateIds.length : selectionState.pending.size}
-            uniqueVideoCount={
-              activeBatch
-                ? new Set(activeBatch.answers.map((a) => a.video_id)).size
-                : new Set([...selectionState.pending.values()].map((c) => c.video_id)).size
-            }
-            isSubmitting={avsSubmission.status === 'SUBMITTING'}
-            status={avsSubmission.status}
-            outcome={avsSubmission.outcome}
-            onRetryUnknown={handleRetryUnknown}
-            onMarkUnknownRecorded={handleMarkUnknownRecorded}
-          />
-        </div>
-      );
-    }
-
     const getFrameAnnotation = (frame) => {
       const snapshotId = liveEventTrailContextRef.current?.snapshotId;
       if (!frame?.result_id || !snapshotId) return 'unvisited';
@@ -1499,154 +1011,12 @@ const SearchWorkspace = ({
           eventTrail={eventTrail}
           eventTrailContext={liveEventTrailContextRef.current}
         />
-        {resultType === 'filter' && filterTotalPages > 1 && (
-          <FilterPagination
-            currentPage={filterPageId}
-            totalPages={filterTotalPages}
-            isLoading={isSearching}
-            onPageChange={(nextPage) => submitFilter({ pageId: nextPage, overrideParams: appliedFilterParams })}
-          />
-        )}
       </div>
     );
   };
 
-  const hasAnyFilterValue = Boolean(
-    filterFolderId.trim()
-    || filterVideoId.trim()
-    || filterTitle.trim()
-    || filterAsr.trim()
-    || filterOcr.trim()
-    || filterObject.trim(),
-  );
-
   return (
     <div className="adhoc-workspace search-workspace">
-      <form className="search-query-form" onSubmit={(e) => { e.preventDefault(); submitFilter(); }}>
-        <div className="search-filter-row">
-          <div className="search-filter-inputs-wrapper">
-            <input
-              ref={filterFolderIdRef}
-              type="text"
-              className="input-text search-filter-input"
-              placeholder="Folder ID"
-              aria-label="Filter Folder ID"
-              title="Filter Folder ID (Ctrl+1)"
-              value={filterFolderId}
-              onChange={(e) => setFilterFolderId(e.target.value)}
-              disabled={isSearching}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  submitFilter({ pageId: 1 });
-                }
-              }}
-            />
-            <input
-              ref={filterVideoIdRef}
-              type="text"
-              className="input-text search-filter-input"
-              placeholder="Video ID"
-              aria-label="Filter Video ID"
-              title="Filter Video ID (Ctrl+2)"
-              value={filterVideoId}
-              onChange={(e) => setFilterVideoId(e.target.value)}
-              disabled={isSearching}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  submitFilter({ pageId: 1 });
-                }
-              }}
-            />
-            <input
-              ref={filterTitleRef}
-              type="text"
-              className="input-text search-filter-input"
-              placeholder="Title"
-              aria-label="Filter Title"
-              title="Filter Title (Ctrl+3)"
-              value={filterTitle}
-              onChange={(e) => setFilterTitle(e.target.value)}
-              disabled={isSearching}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  submitFilter({ pageId: 1 });
-                }
-              }}
-            />
-            <input
-              ref={filterAsrRef}
-              type="text"
-              className="input-text search-filter-input"
-              placeholder="ASR"
-              aria-label="Filter ASR"
-              title="Filter ASR (Ctrl+4)"
-              value={filterAsr}
-              onChange={(e) => setFilterAsr(e.target.value)}
-              disabled={isSearching}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  submitFilter({ pageId: 1 });
-                }
-              }}
-            />
-            <input
-              ref={filterOcrRef}
-              type="text"
-              className="input-text search-filter-input"
-              placeholder="OCR"
-              aria-label="Filter OCR"
-              title="Filter OCR (Ctrl+5)"
-              value={filterOcr}
-              onChange={(e) => setFilterOcr(e.target.value)}
-              disabled={isSearching}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  submitFilter({ pageId: 1 });
-                }
-              }}
-            />
-            <input
-              ref={filterObjectRef}
-              type="text"
-              className="input-text search-filter-input"
-              placeholder="Object (name: count)"
-              aria-label="Filter Object"
-              title="Filter Object (Ctrl+6)"
-              value={filterObject}
-              onChange={(e) => setFilterObject(e.target.value)}
-              disabled={isSearching}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  submitFilter({ pageId: 1 });
-                }
-              }}
-            />
-          </div>
-          <div className="search-filter-actions">
-            <button
-              type="submit"
-              className="btn-primary search-filter-btn filter-submit-btn"
-              disabled={isSearching || !hasAnyFilterValue}
-            >
-              Filter
-            </button>
-            <button
-              type="button"
-              className="btn-secondary search-filter-clear-btn filter-clear-btn"
-              onClick={handleClearFilter}
-              disabled={isSearching || !hasAnyFilterValue}
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      </form>
       <div className="adhoc-workspace-body">
         <aside className={`adhoc-sidebar ${isOptionsCollapsed ? 'collapsed' : ''}`}>
           {isOptionsCollapsed ? (
@@ -1713,8 +1083,6 @@ const SearchWorkspace = ({
                 gridSize={gridSize}
                 setGridSize={handleSetGridSize}
                 onOpenFrame={onFrameClick}
-                workspaceMode={workspaceMode}
-                onToggleMode={onToggleMode}
                 evaluations={evaluations}
                 selectedTask={selectedTask}
                 setSelectedTask={setSelectedTask}
@@ -1743,15 +1111,15 @@ const SearchWorkspace = ({
           ref={chatSidebarRef}
           className={`kis-chat-sidebar ${isChatCollapsed ? 'collapsed' : ''} ${isResizingChat ? 'is-resizing' : ''}`}
           style={!isChatCollapsed ? { width: `${chatWidth}px`, flexBasis: `${chatWidth}px` } : undefined}
-          aria-label={workspaceMode === 'AVS' ? 'AVS search' : 'KIS search'}
+          aria-label="KIS search"
         >
           {isChatCollapsed ? (
             <button
               type="button"
               className="kis-chat-expand-btn"
               onClick={() => handleToggleChat(false)}
-              title={workspaceMode === 'AVS' ? 'Expand AVS search panel' : 'Expand KIS search panel'}
-              aria-label={workspaceMode === 'AVS' ? 'Expand AVS search panel' : 'Expand KIS search panel'}
+              title="Expand KIS search panel"
+              aria-label="Expand KIS search panel"
             >
               <span className="sidebar-expand-icon">🔍</span>
               <span className="sidebar-expand-text">Search</span>
@@ -1800,7 +1168,6 @@ const SearchWorkspace = ({
               disabled={isSearching}
               renderExtraActions={renderExtraActions}
               onCollapse={() => handleToggleChat(true)}
-              mode={workspaceMode}
             />
           )}
         </aside>

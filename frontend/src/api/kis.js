@@ -1,5 +1,23 @@
 import { API_BASE_URL, requestJson, requestFormData } from './client';
-import { normalizeSearchLatency } from './search';
+const LATENCY_ROUNDING_FACTOR = 100;
+
+const roundLatencyMs = (val) => {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return val;
+  return Math.round(val * LATENCY_ROUNDING_FACTOR) / LATENCY_ROUNDING_FACTOR;
+};
+
+const normalizeSearchLatency = (latency) => {
+  if (!latency || typeof latency !== 'object' || Array.isArray(latency)) {
+    return typeof latency === 'number' ? roundLatencyMs(latency) : latency;
+  }
+  const normalized = { ...latency };
+  Object.keys(normalized).forEach((key) => {
+    if (typeof normalized[key] === 'number') {
+      normalized[key] = roundLatencyMs(normalized[key]);
+    }
+  });
+  return normalized;
+};
 
 export const kisImageAssetUrl = (assetId) => (
   `${API_BASE_URL}/api/v1/kis/assets/images/${encodeURIComponent(assetId)}`

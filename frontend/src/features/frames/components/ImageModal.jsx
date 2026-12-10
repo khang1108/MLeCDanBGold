@@ -21,9 +21,6 @@ const ImageModal = ({
   eventTrail,
   onOpenSubmission,
   isSubmissionOpening = false,
-  isAvsMode = false,
-  isCandidateSelected = false,
-  onToggleCandidateSelection,
 }) => {
   const modalCardRef = React.useRef(null);
   const videoRef = React.useRef(null);
@@ -476,16 +473,6 @@ const ImageModal = ({
                           ↗ Submit
                         </button>
                       )}
-                      {isAvsMode && onToggleCandidateSelection && (
-                        <button
-                          type="button"
-                          className={`modal-viewer-action-btn select-btn ${isCandidateSelected ? 'is-selected' : ''}`}
-                          onClick={onToggleCandidateSelection}
-                          aria-label={isCandidateSelected ? "Deselect candidate from AVS" : "Select candidate for AVS"}
-                        >
-                          {isCandidateSelected ? "✓ Selected" : "+ Select"}
-                        </button>
-                      )}
                     </>
                   )}
                   <button
@@ -595,8 +582,6 @@ const ImageModal = ({
                     onTogglePlayback={togglePlayback}
                     onSubmit={canSubmitFrame && !eventTrail?.state ? handleDirectSubmit : undefined}
                     isSubmitting={isSubmissionOpening}
-                    onSelectCandidate={isAvsMode && onToggleCandidateSelection ? onToggleCandidateSelection : undefined}
-                    isCandidateSelected={isCandidateSelected}
                     onToggleTheater={toggleTheater}
                     isTheaterMode={isTheaterMode}
                     onToggleFitMode={toggleFitMode}
@@ -646,7 +631,6 @@ const ImageModal = ({
                 </div>
                 {!eventTrail?.state && (
                   (eventTrail?.context && typeof eventTrail?.open === 'function') ||
-                  (isAvsMode && onToggleCandidateSelection) ||
                   canSubmitFrame
                 ) && (
                   <div className="inspector-header-actions">
@@ -660,18 +644,6 @@ const ImageModal = ({
                         aria-label="Explore"
                       >
                         Explore
-                      </button>
-                    )}
-                    {isAvsMode && onToggleCandidateSelection && (
-                      <button
-                        type="button"
-                        className={`inspector-header-select-btn inspector-action-btn ${isCandidateSelected ? 'is-selected' : ''}`}
-                        onClick={onToggleCandidateSelection}
-                        aria-label={isCandidateSelected ? "Deselect candidate from AVS" : "Select candidate for AVS"}
-                        title={isCandidateSelected ? "Deselect candidate from AVS basket" : "Select candidate for AVS batch"}
-                      >
-                        <span className="select-btn-check" aria-hidden="true">{isCandidateSelected ? '✓' : '+'}</span>
-                        <span>{isCandidateSelected ? 'Selected' : 'Select'}</span>
                       </button>
                     )}
                     {canSubmitFrame && !eventTrail?.state && (

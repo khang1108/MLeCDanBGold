@@ -1,24 +1,9 @@
 import React, { useEffect, useId, useState } from "react";
 import { useVbsSession } from "../../vbs/contexts/VbsSessionContext";
 import VbsTaskSelector from "../../vbs/components/VbsTaskSelector";
-import VbsQaSubmissionBox from "../../vbs/components/VbsQaSubmissionBox";
-import { taskFamily } from "../../vbs/taskFamily";
 import ManualVideoOpener from "./ManualVideoOpener";
 const TOP_K_MIN = 1;
 const NOOP = () => {};
-
-/**
- * Available competition datasets for VBS 2027.
- * `enabled` controls whether the option is selectable in the current build.
- * Disabled entries are shown with a "Coming soon" hint.
- */
-const DATASETS = [
-  { id: 'aic', label: 'AIC', description: 'AI Challenge – current dataset', enabled: true },
-  { id: 'v3c', label: 'V3C', description: 'Vimeo Creative Commons Collection', enabled: false },
-  { id: 'trecvid', label: 'TRECVID', description: 'NIST Ad-Hoc Video Search', enabled: false },
-  { id: 'marine', label: 'MARINE', description: 'Marine / underwater video', enabled: false },
-  { id: 'lapgynlhe', label: 'LapGynLHE', description: 'Laparoscopic gynecology', enabled: false },
-];
 
 /**
  * User-tunable search controls with direct numeric input and quick presets.
@@ -38,19 +23,14 @@ const ToolBox = ({
   gridSize = 'normal',
   setGridSize = NOOP,
   onOpenFrame,
-  workspaceMode = 'KIS',
-  onToggleMode = NOOP,
 }) => {
   const vbsSession = useVbsSession();
   const connectedUserId = propConnectedUserId ?? vbsSession.connectedUserId ?? '';
   const selectedTask = propSelectedTask ?? vbsSession.selectedTask ?? null;
   const setSelectedTask = propSetSelectedTask ?? vbsSession.setSelectedTask ?? NOOP;
-  const isQaTask = taskFamily(selectedTask) === 'VQA';
 
   const topKInputId = useId();
-  const datasetSelectId = useId();
   const [topKText, setTopKText] = useState(String(topK));
-  const [activeDataset, setActiveDataset] = useState('aic');
 
   useEffect(() => {
     setTopKText(String(topK));
@@ -89,32 +69,6 @@ const ToolBox = ({
   return (
     <div className="toolbox-stack">
       <aside className="toolbox-sidebar">
-        <div className="toolbox-section toolbox-mode-section">
-          <div className="toolbox-label-row">
-            <span className="toolbox-label">Search Mode</span>
-          </div>
-          <div className="toolbox-segmented-group" role="group" aria-label="Search mode selection">
-            <button
-              type="button"
-              className={`toolbox-segment-btn ${workspaceMode === 'KIS' ? 'active' : ''}`}
-              onClick={() => onToggleMode?.('KIS')}
-              aria-pressed={workspaceMode === 'KIS'}
-              title="Switch to KIS (Ctrl+Shift+1)"
-            >
-              KIS
-            </button>
-            <button
-              type="button"
-              className={`toolbox-segment-btn ${workspaceMode === 'AVS' ? 'active' : ''}`}
-              onClick={() => onToggleMode?.('AVS')}
-              aria-pressed={workspaceMode === 'AVS'}
-              title="Switch to AVS (Ctrl+Shift+2)"
-            >
-              AVS
-            </button>
-          </div>
-        </div>
-
         <div className="toolbox-section">
           <div className="toolbox-label-row toolbox-top-k-row">
             <label htmlFor={topKInputId} className="toolbox-label">
@@ -170,27 +124,6 @@ const ToolBox = ({
         </div>
       </div>
 
-      <div className="toolbox-section toolbox-dataset-section">
-        <div className="toolbox-label-row toolbox-dataset-row">
-          <label htmlFor={datasetSelectId} className="toolbox-label">
-            Dataset
-          </label>
-          <select
-            id={datasetSelectId}
-            className="toolbox-dataset-select"
-            value={activeDataset}
-            onChange={(e) => setActiveDataset(e.target.value)}
-            aria-label="Select dataset"
-          >
-            {DATASETS.map((ds) => (
-              <option key={ds.id} value={ds.id} disabled={!ds.enabled}>
-                {ds.label}{!ds.enabled ? ' — Coming soon' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
       {showRetrievalSources && (
         <fieldset className="toolbox-section toolbox-retrieval-section">
           <legend className="toolbox-label">Retrieval sources</legend>
@@ -237,13 +170,6 @@ const ToolBox = ({
           selectedTask={selectedTask}
           onRequestChange={setSelectedTask}
         />
-        {isQaTask && (
-          <VbsQaSubmissionBox
-            selectedTask={selectedTask}
-            connectedUserId={connectedUserId}
-            onSessionRejected={vbsSession.invalidateSession}
-          />
-        )}
       </div>
 
       <ManualVideoOpener onOpenFrame={onOpenFrame} />

@@ -89,33 +89,6 @@ describe('ToolBox component', () => {
     expect(screen.queryByRole('region', { name: /answer workspace/i })).toBeNull();
   });
 
-  test('renders dataset selector with AIC selected by default', () => {
-    renderToolBox({ topK: 20, setTopK: jest.fn() });
-
-    const select = screen.getByLabelText(/select dataset/i);
-    expect(select).toBeTruthy();
-    expect(select.value).toBe('aic');
-    expect(select.selectedOptions[0].textContent).toBe('AIC');
-  });
-
-  test('shows unavailable datasets as disabled options', () => {
-    renderToolBox({ topK: 20, setTopK: jest.fn() });
-
-    const select = screen.getByLabelText(/select dataset/i);
-    const options = Array.from(select.querySelectorAll('option'));
-
-    const aicOption = options.find((opt) => opt.value === 'aic');
-    expect(aicOption.disabled).toBe(false);
-
-    const disabledIds = ['v3c', 'trecvid', 'marine', 'lapgynlhe'];
-    disabledIds.forEach((id) => {
-      const opt = options.find((o) => o.value === id);
-      expect(opt).toBeTruthy();
-      expect(opt.disabled).toBe(true);
-      expect(opt.textContent).toContain('Coming soon');
-    });
-  });
-
   test('renders disabled task selector when VBS participant is not connected', () => {
     renderToolBox({ topK: 20, setTopK: jest.fn() });
 
@@ -193,39 +166,5 @@ describe('ToolBox component', () => {
     expect(setGridSize).toHaveBeenCalledWith('compact');
   });
 
-  test('renders Search Mode toggle and triggers onToggleMode on click', () => {
-    const onToggleMode = jest.fn();
-    renderToolBox({
-      topK: 20,
-      setTopK: jest.fn(),
-      workspaceMode: 'KIS',
-      onToggleMode,
-    });
-
-    const kisBtn = screen.getByRole('button', { name: 'KIS' });
-    const avsBtn = screen.getByRole('button', { name: 'AVS' });
-
-    fireEvent.click(avsBtn);
-    expect(onToggleMode).toHaveBeenCalledWith('AVS');
-  });
-
-  test('renders VbsQaSubmissionBox when a QA task is selected', () => {
-    renderToolBox({
-      topK: 20,
-      setTopK: jest.fn(),
-      connectedUserId: 'team-a',
-      selectedTask: {
-        evaluationId: 'eval-1',
-        taskName: 'QA_01',
-        taskGroup: 'QA',
-        taskType: 'VQA',
-      },
-    });
-
-    expect(screen.getByText('QA Text Answer')).toBeInTheDocument();
-    expect(screen.getByLabelText('QA text answer')).toBeInTheDocument();
-  });
 });
-
-
 

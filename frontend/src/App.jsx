@@ -4,10 +4,8 @@ import { AppHeader } from './features/header';
 import { ImageModal } from './features/frames';
 import { SearchWorkspace } from './features/search';
 import { useHealthCheck } from './features/health';
-import { ApiDocsModal } from './features/docs';
 import { useEventTrail } from './features/event-trail';
 import { VbsSessionProvider, useVbsSession } from './features/vbs/contexts/VbsSessionContext';
-import { taskFamily } from './features/vbs/taskFamily';
 import { SubmissionDialog, useDirectSubmission } from './features/submission';
 
 const eventTrailSelectionKey = (selection) => {
@@ -28,7 +26,6 @@ const AppShell = ({
   const [modalQuery, setModalQuery] = useState('');
   const [activeQueryRevision, setActiveQueryRevision] = useState(null);
   const [topK, setTopK] = useState(20);
-  const [isDocsOpen, setIsDocsOpen] = useState(false);
   const [eventTrailAnnotations, setEventTrailAnnotations] = useState({});
   const eventTrailKeyRef = useRef(null);
   const userIdInputRef = useRef(null);
@@ -41,33 +38,6 @@ const AppShell = ({
     selectedTask,
     onSessionRejected: invalidateSession,
   });
-
-  const [workspaceOverride, setWorkspaceOverride] = useState(null);
-  const [avsSelectionInfo, setAvsSelectionInfo] = useState({
-    pending: new Map(),
-    submitted: new Map(),
-    onToggle: null,
-  });
-  const activeTaskFamily = workspaceOverride || taskFamily(selectedTask);
-  const isAvsTask = activeTaskFamily === 'AVS';
-
-  const handleToggleWorkspace = useCallback((mode) => {
-    setWorkspaceOverride(mode);
-  }, []);
-
-  const handleSetSelectedTask = useCallback((task) => {
-    setWorkspaceOverride(null);
-    setSelectedTask?.(task);
-  }, [setSelectedTask]);
-
-  const effectiveSelectedTask = selectedTask || (isAvsTask ? {
-    evaluationId: 'local',
-    evaluationName: 'Local Workspace',
-    taskName: 'AVS Ad-Hoc Search',
-    taskGroup: 'AVS',
-    taskType: 'AVS',
-    duration: 300,
-  } : null);
 
   useEffect(() => {
     const session = eventTrail.session;
@@ -107,24 +77,6 @@ const AppShell = ({
 
   useEffect(() => {
     const handleGlobalKeyDown = (event) => {
-      // Ctrl + Shift + 1 / 2 -> Switch search mode (1: KIS, 2: AVS)
-      if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
-        const key = event.key;
-        const code = event.code;
-        if (key === '1' || key === '!' || code === 'Digit1' || code === 'Numpad1') {
-          event.preventDefault();
-          event.stopPropagation();
-          handleToggleWorkspace('KIS');
-          return;
-        }
-        if (key === '2' || key === '@' || code === 'Digit2' || code === 'Numpad2') {
-          event.preventDefault();
-          event.stopPropagation();
-          handleToggleWorkspace('AVS');
-          return;
-        }
-      }
-
       // Ctrl + I -> Focus User ID input in header
       if (
         event.ctrlKey &&
@@ -144,7 +96,7 @@ const AppShell = ({
 
     window.addEventListener('keydown', handleGlobalKeyDown, true);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown, true);
-  }, [handleToggleWorkspace]);
+  }, []);
 
   const workspaceEventTrail = useMemo(() => ({
     ...eventTrail,
@@ -161,10 +113,7 @@ const AppShell = ({
       <AppHeader
         isHealthy={isHealthy}
         healthData={healthData}
-        onOpenDocs={() => setIsDocsOpen(true)}
         userIdInputRef={userIdInputRef}
-        isAvsTask={isAvsTask}
-        onToggleWorkspace={handleToggleWorkspace}
       />
       {!connectedUserId && (
         <p className="submission-connect-hint" role="status">
@@ -188,24 +137,16 @@ const AppShell = ({
             onEventTrailInvalidated={handleEventTrailInvalidated}
             eventTrailAnnotations={eventTrailAnnotations}
             eventTrail={workspaceEventTrail}
-            workspaceMode={isAvsTask ? 'AVS' : 'KIS'}
-            onToggleMode={handleToggleWorkspace}
-            selectedTask={effectiveSelectedTask}
-            setSelectedTask={handleSetSelectedTask}
+            selectedTask={selectedTask}
+            setSelectedTask={setSelectedTask}
             evaluations={evaluations}
             onSessionRejected={invalidateSession}
-            onAvsSelectionChange={setAvsSelectionInfo}
           />
         </div>
       </main>
 
       {selectedFrame && (() => {
         const inspectedCandidate = selectedFrame.frame || selectedFrame;
-        const inspectedCandidateId = inspectedCandidate?.candidate_id || inspectedCandidate?.frame_id;
-        const isCandidateSelected = Boolean(
-          inspectedCandidateId && avsSelectionInfo.pending?.has(inspectedCandidateId)
-        );
-
         return (
           <ImageModal
             frame={inspectedCandidate}
@@ -219,16 +160,9 @@ const AppShell = ({
             }
             query={modalQuery}
             initialTimestampMs={selectedFrame.initialTimestampMs}
-            onOpenSubmission={!isAvsTask && connectedUserId ? submission.open : undefined}
+            onOpenSubmission={connectedUserId ? submission.open : undefined}
             isSubmissionOpening={submission.opening}
             onClose={() => setSelectedFrame(null)}
-            isAvsMode={isAvsTask}
-            isCandidateSelected={isCandidateSelected}
-            onToggleCandidateSelection={
-              isAvsTask && avsSelectionInfo.onToggle
-                ? () => avsSelectionInfo.onToggle(inspectedCandidate)
-                : undefined
-            }
           eventTrail={selectedFrame.eventTrailContext ? {
             context: selectedFrame.eventTrailContext,
             state: eventTrail.session,
@@ -277,7 +211,6 @@ const AppShell = ({
         />
       )}
       {submission.openError && <div className="submission-open-error" role="alert">{submission.openError}</div>}
-      <ApiDocsModal isOpen={isDocsOpen} onClose={() => setIsDocsOpen(false)} />
     </div>
   );
 };

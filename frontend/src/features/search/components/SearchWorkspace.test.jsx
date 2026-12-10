@@ -1,7 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { searchKis, uploadKisImage } from '../../../api/kis';
-import { searchAvs } from '../../../api/avs';
 import {
   openQueryHypothesis,
   previewQueryHypothesis,
@@ -14,18 +13,11 @@ import {
   undoFeedback,
 } from '../../../api/feedback';
 import SearchWorkspace, { parseRetrievalDescription } from './SearchWorkspace';
-import { filterFrames } from '../../../api/filter';
 
 jest.mock('../../../api/kis', () => ({
   ...jest.requireActual('../../../api/kis'),
   searchKis: jest.fn(),
   uploadKisImage: jest.fn(),
-}));
-jest.mock('../../../api/avs', () => ({
-  searchAvs: jest.fn(),
-}));
-jest.mock('../../../api/filter', () => ({
-  filterFrames: jest.fn(),
 }));
 jest.mock('../../../api/queryHypothesis', () => ({
   openQueryHypothesis: jest.fn(),
@@ -42,9 +34,7 @@ const renderSearch = (props) => render(<SearchWorkspace {...props} />);
 
 beforeEach(() => {
   searchKis.mockReset();
-  searchAvs.mockReset();
   uploadKisImage.mockReset();
-  filterFrames.mockReset();
   openQueryHypothesis.mockReset();
   openQueryHypothesis.mockImplementation(({ text }) => Promise.resolve({
     session_id: 'qh_test_session',
@@ -212,9 +202,7 @@ test('active KIS results preserve backend fps when the user opens a frame', asyn
   }));
 });
 
-
-
-test('omits eventTrailContext when evidence_snapshot_id is null or when in filter mode', async () => {
+test('omits eventTrailContext when evidence_snapshot_id is null', async () => {
   const onFrameClick = jest.fn();
   const response = mockKisResponse({
     inputs: ['red boat'],
@@ -239,8 +227,6 @@ test('omits eventTrailContext when evidence_snapshot_id is null or when in filte
     frame: expect.objectContaining({ frame_id: 'frame-degraded' }),
   }));
 });
-
-
 
 const frameResult = (id) => ({
   frame_id: id,
@@ -312,8 +298,6 @@ test('preserves committed warnings while the next revision is pending and fails'
   expect(screen.getByAltText('Frame frame-1')).toBeTruthy();
 });
 
-
-
 test('typing a new draft does not invoke onQueryChange; successful search calls onQueryChange with committed queryText', async () => {
   const onQueryChange = jest.fn();
   searchKis.mockResolvedValueOnce(mockKisResponse({
@@ -344,8 +328,6 @@ test('successful search publishes the active query hypothesis revision separatel
 
   await waitFor(() => expect(onQueryRevisionChange).toHaveBeenCalledWith(7));
 });
-
-
 
 test('does not render the retired query-helper control', () => {
   renderSearch({ topK: 20, setTopK: jest.fn() });
@@ -379,10 +361,6 @@ test('opens one direct answer from a result frame using its exact timestamp', as
   fireEvent.click(await screen.findByRole('button', { name: 'Submit this frame to DRES' }));
   expect(onOpenSubmission).toHaveBeenCalledWith({ videoId: 'V01', startMs: 12_345, endMs: 12_345 });
 });
-
-
-
-
 
 test('attaches image via composer and executes multimodal KIS search on submit', async () => {
   uploadKisImage.mockResolvedValueOnce({
@@ -525,165 +503,6 @@ test('New Search resets KIS session', async () => {
   expect(document.getElementById('event-query').value).toBe('');
 });
 
-test('submitting filter inputs calls filterFrames and displays results in FramesBox', async () => {
-  filterFrames.mockResolvedValueOnce({
-    results: [
-      {
-        frame_id: 'filter-res-1',
-        video_id: 'Video_01',
-        frame_idx: 100,
-        timestamp_ms: 5000,
-        preview_url: '/frames/filter-res-1.jpg',
-      },
-    ],
-    total_results: 1,
-    total_pages: 1,
-    page_id: 1,
-    page_size: 100,
-    latency: 15,
-  });
-
-  renderSearch({ topK: 20, setTopK: jest.fn() });
-
-  fireEvent.change(screen.getByPlaceholderText('Folder ID'), { target: { value: 'Folder_01' } });
-  fireEvent.change(screen.getByPlaceholderText('Video ID'), { target: { value: 'Video_01' } });
-  fireEvent.change(screen.getByPlaceholderText('Title'), { target: { value: 'Traffic' } });
-  fireEvent.change(screen.getByPlaceholderText('ASR'), { target: { value: 'vehicle' } });
-  fireEvent.change(screen.getByPlaceholderText('OCR'), { target: { value: 'STOP' } });
-  fireEvent.change(screen.getByPlaceholderText('Object (name: count)'), { target: { value: 'car: 2, person' } });
-
-  const filterBtn = screen.getByRole('button', { name: 'Filter' });
-  expect(filterBtn.disabled).toBe(false);
-
-  fireEvent.click(filterBtn);
-
-  await waitFor(() => expect(filterFrames).toHaveBeenCalledWith(
-    expect.objectContaining({
-      folderId: 'Folder_01',
-      videoId: 'Video_01',
-      filters: {
-        title: 'Traffic',
-        asr: 'vehicle',
-        ocr: 'STOP',
-        caption: '',
-        objects: [
-          { value: 'car: 2' },
-          { value: 'person: 1' },
-        ],
-      },
-      pageId: 1,
-    }),
-  ));
-
-  expect(await screen.findByAltText('Frame filter-res-1')).toBeTruthy();
-  expect(screen.getByText(/Found/i)).toBeTruthy();
-});
-
-test('filter pagination switches pages while reusing active filter parameters', async () => {
-  filterFrames.mockResolvedValueOnce({
-    results: [
-      {
-        frame_id: 'filter-page-1',
-        video_id: 'Video_01',
-        frame_idx: 10,
-        timestamp_ms: 1000,
-        preview_url: '/frames/filter-page-1.jpg',
-      },
-    ],
-    total_results: 250,
-    total_pages: 3,
-    page_id: 1,
-    pageSize: 100,
-    latency: 10,
-  });
-
-  renderSearch({ topK: 20, setTopK: jest.fn() });
-
-  fireEvent.change(screen.getByPlaceholderText('Folder ID'), { target: { value: 'Folder_01' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
-
-  expect(await screen.findByRole('navigation', { name: 'Filter result pages' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Page 2' })).toBeTruthy();
-
-  filterFrames.mockResolvedValueOnce({
-    results: [
-      {
-        frame_id: 'filter-page-2',
-        video_id: 'Video_01',
-        frame_idx: 110,
-        timestamp_ms: 11000,
-        preview_url: '/frames/filter-page-2.jpg',
-      },
-    ],
-    total_results: 250,
-    total_pages: 3,
-    page_id: 2,
-    pageSize: 100,
-    latency: 10,
-  });
-
-  const nextBtn = screen.getByRole('button', { name: 'Next page' });
-  fireEvent.click(nextBtn);
-
-  await waitFor(() => expect(filterFrames).toHaveBeenCalledWith(
-    expect.objectContaining({
-      folderId: 'Folder_01',
-      pageId: 2,
-    }),
-  ));
-
-  expect(await screen.findByAltText('Frame filter-page-2')).toBeTruthy();
-});
-
-test('Clear button resets all filter fields and disables the Filter button', () => {
-  renderSearch({ topK: 20, setTopK: jest.fn() });
-
-  const folderInput = screen.getByPlaceholderText('Folder ID');
-  const videoInput = screen.getByPlaceholderText('Video ID');
-  const filterBtn = screen.getByRole('button', { name: 'Filter' });
-  const clearBtn = screen.getByRole('button', { name: 'Clear' });
-
-  expect(filterBtn.disabled).toBe(true);
-  expect(clearBtn.disabled).toBe(true);
-
-  fireEvent.change(folderInput, { target: { value: 'Folder_01' } });
-  fireEvent.change(videoInput, { target: { value: 'Video_01' } });
-
-  expect(filterBtn.disabled).toBe(false);
-  expect(clearBtn.disabled).toBe(false);
-
-  fireEvent.click(clearBtn);
-
-  expect(folderInput.value).toBe('');
-  expect(videoInput.value).toBe('');
-  expect(filterBtn.disabled).toBe(true);
-  expect(clearBtn.disabled).toBe(true);
-});
-
-test('pressing Enter in any filter input field triggers filter submission', async () => {
-  filterFrames.mockResolvedValueOnce({
-    results: [],
-    total_results: 0,
-    total_pages: 1,
-    page_id: 1,
-    pageSize: 100,
-    latency: 5,
-  });
-
-  renderSearch({ topK: 20, setTopK: jest.fn() });
-
-  const titleInput = screen.getByPlaceholderText('Title');
-  fireEvent.change(titleInput, { target: { value: 'Night City' } });
-  fireEvent.keyDown(titleInput, { key: 'Enter', code: 'Enter' });
-
-  await waitFor(() => expect(filterFrames).toHaveBeenCalledWith(
-    expect.objectContaining({
-      filters: expect.objectContaining({ title: 'Night City' }),
-      pageId: 1,
-    }),
-  ));
-});
-
 test('shows gif loader in place of welcome empty state while search is in progress', async () => {
   let resolveSearch;
   searchKis.mockImplementationOnce(() => new Promise((resolve) => { resolveSearch = resolve; }));
@@ -701,8 +520,6 @@ test('shows gif loader in place of welcome empty state while search is in progre
   expect(await screen.findByAltText('Frame frame-1')).toBeTruthy();
   expect(screen.queryByTestId('gif-loader')).toBeNull();
 });
-
-
 
 test('keyboard shortcut Ctrl+B toggles KIS chat panel collapse state', () => {
   renderSearch({ topK: 20, setTopK: jest.fn() });
@@ -762,225 +579,6 @@ test('keyboard shortcut Ctrl+N resets query and triggers new search', async () =
     expect(document.getElementById('event-query').value).toBe('');
     expect(document.activeElement).toBe(document.getElementById('event-query'));
   });
-});
-
-test('keyboard shortcuts Ctrl+1 through Ctrl+6 focus search filter inputs', () => {
-  renderSearch({ topK: 20, setTopK: jest.fn() });
-
-  const folderInput = screen.getByPlaceholderText('Folder ID');
-  const videoInput = screen.getByPlaceholderText('Video ID');
-  const titleInput = screen.getByPlaceholderText('Title');
-  const asrInput = screen.getByPlaceholderText('ASR');
-  const ocrInput = screen.getByPlaceholderText('OCR');
-  const objectInput = screen.getByPlaceholderText('Object (name: count)');
-
-  fireEvent.keyDown(window, { key: '1', code: 'Digit1', ctrlKey: true });
-  expect(document.activeElement).toBe(folderInput);
-
-  fireEvent.keyDown(window, { key: '2', code: 'Digit2', ctrlKey: true });
-  expect(document.activeElement).toBe(videoInput);
-
-  fireEvent.keyDown(window, { key: '3', code: 'Digit3', ctrlKey: true });
-  expect(document.activeElement).toBe(titleInput);
-
-  fireEvent.keyDown(window, { key: '4', code: 'Digit4', ctrlKey: true });
-  expect(document.activeElement).toBe(asrInput);
-
-  fireEvent.keyDown(window, { key: '5', code: 'Digit5', ctrlKey: true });
-  expect(document.activeElement).toBe(ocrInput);
-
-  fireEvent.keyDown(window, { key: '6', code: 'Digit6', ctrlKey: true });
-  expect(document.activeElement).toBe(objectInput);
-});
-
-test('submitting a query in AVS mode calls searchAvs and displays AvsHarvestGrid candidates', async () => {
-  const mockAvsResults = [
-    {
-      frame_id: 'avs_f1',
-      video_id: 'V100',
-      frame_idx: 10,
-      timestamp_ms: 1000,
-      thumbnail_url: '/thumbs/avs_f1.jpg',
-      score: 0.98,
-    },
-    {
-      frame_id: 'avs_f2',
-      video_id: 'V101',
-      frame_idx: 20,
-      timestamp_ms: 2000,
-      thumbnail_url: '/thumbs/avs_f2.jpg',
-      score: 0.85,
-    },
-  ];
-
-  searchAvs.mockResolvedValueOnce({
-    task_family: 'AVS',
-    query: 'red sports car',
-    results: mockAvsResults,
-    candidate_pool_size: 2,
-    unique_videos: 2,
-  });
-
-  const onToggleMode = jest.fn();
-  renderSearch({
-    topK: 80,
-    setTopK: jest.fn(),
-    workspaceMode: 'AVS',
-    onToggleMode,
-  });
-
-  // Verify AVS mode indicator in ToolBox
-  const avsToggleBtn = screen.getByRole('button', { name: 'AVS' });
-  expect(avsToggleBtn.getAttribute('aria-pressed')).toBe('true');
-
-  // Submit AVS query via chat panel input
-  const input = document.getElementById('event-query');
-  fireEvent.change(input, { target: { value: 'red sports car' } });
-  fireEvent.click(screen.getByRole('button', { name: /^(search|update|rewrite)$/i }));
-
-  await waitFor(() => {
-    expect(searchAvs).toHaveBeenCalledWith(
-      expect.objectContaining({
-        query: 'red sports car',
-        pageSize: 80,
-      }),
-    );
-  });
-
-  // Verify results summary and selection bar are visible
-  expect(await screen.findByText(/showing 2 candidates from 2 videos/i)).toBeTruthy();
-  expect(screen.getByLabelText('AVS search candidates')).toBeTruthy();
-  expect(screen.getByLabelText('AVS selection bar')).toBeTruthy();
-  expect(searchKis).not.toHaveBeenCalled();
-});
-
-test('keyboard shortcuts Ctrl+Shift+1 and Ctrl+Shift+2 switch search mode', () => {
-  const onToggleMode = jest.fn();
-  renderSearch({
-    topK: 20,
-    setTopK: jest.fn(),
-    workspaceMode: 'KIS',
-    onToggleMode,
-  });
-
-  // Ctrl + Shift + 2 -> AVS
-  fireEvent.keyDown(window, { key: '2', code: 'Digit2', ctrlKey: true, shiftKey: true });
-  expect(onToggleMode).toHaveBeenCalledWith('AVS');
-
-  // Ctrl + Shift + 1 -> KIS
-  fireEvent.keyDown(window, { key: '1', code: 'Digit1', ctrlKey: true, shiftKey: true });
-  expect(onToggleMode).toHaveBeenCalledWith('KIS');
-});
-
-test('renders HCMUS watermark badge in initial idle state in AVS mode', () => {
-  renderSearch({
-    workspaceMode: 'AVS',
-  });
-
-  expect(screen.getByTestId('hcmus-copyright-badge')).toBeTruthy();
-  expect(screen.getAllByText(/MLeCDanBGold · 2026/i).length).toBeGreaterThanOrEqual(1);
-});
-
-test('toggling candidate checkbox in AVS mode updates selection and calls onAvsSelectionChange', async () => {
-  const onAvsSelectionChange = jest.fn();
-  searchAvs.mockResolvedValueOnce({
-    results: [
-      {
-        candidate_id: 'c_1',
-        frame_id: 'c_1',
-        video_id: 'L21_V001',
-        frame_idx: 120,
-        timestamp_ms: 4000,
-        fps: 30,
-        retrieval_rank: 1,
-        retrieval_score: 0.95,
-        metadata: { frame_idx: 120, timestamp_ms: 4000 },
-      },
-    ],
-    latency: { total_ms: 100, retrieval_ms: 80, coverage_ms: 10, materialization_ms: 10 },
-    candidate_pool_size: 1,
-    deduplicated_candidate_count: 1,
-    unique_videos: 1,
-    warnings: [],
-  });
-
-  renderSearch({
-    workspaceMode: 'AVS',
-    onAvsSelectionChange,
-  });
-
-  const input = document.getElementById('event-query');
-  fireEvent.change(input, { target: { value: 'test candidate' } });
-  fireEvent.click(screen.getByRole('button', { name: /^(search|update|rewrite)$/i }));
-
-  await screen.findByText(/showing 1 candidates from 1 videos/i);
-
-  const checkbox = screen.getByRole('checkbox');
-  expect(checkbox.checked).toBe(false);
-
-  // Click checkbox to select
-  fireEvent.click(checkbox);
-  expect(checkbox.checked).toBe(true);
-  expect(screen.getByText(/1 selected/i)).toBeTruthy();
-
-  // Click checkbox again to deselect
-  fireEvent.click(checkbox);
-  expect(checkbox.checked).toBe(false);
-  expect(screen.getByText(/0 selected/i)).toBeTruthy();
-});
-
-test('opens ImageModal when inspecting a candidate from the AVS review selections drawer', async () => {
-  const onFrameClick = jest.fn();
-  searchAvs.mockResolvedValueOnce({
-    results: [
-      {
-        candidate_id: 'c_drawer',
-        frame_id: 'c_drawer',
-        video_id: 'L21_V001',
-        frame_idx: 120,
-        timestamp_ms: 4000,
-        fps: 30,
-        retrieval_rank: 1,
-        retrieval_score: 0.95,
-        metadata: { frame_idx: 120, timestamp_ms: 4000 },
-      },
-    ],
-    latency: { total_ms: 100, retrieval_ms: 80, coverage_ms: 10, materialization_ms: 10 },
-    candidate_pool_size: 1,
-    deduplicated_candidate_count: 1,
-    unique_videos: 1,
-    warnings: [],
-  });
-
-  renderSearch({
-    workspaceMode: 'AVS',
-    onFrameClick,
-  });
-
-  const input = document.getElementById('event-query');
-  fireEvent.change(input, { target: { value: 'inspect drawer test' } });
-  fireEvent.click(screen.getByRole('button', { name: /^(search|update|rewrite)$/i }));
-
-  await screen.findByText(/showing 1 candidates from 1 videos/i);
-
-  // Select the candidate
-  fireEvent.click(screen.getByRole('checkbox'));
-  expect(screen.getByText(/1 selected/i)).toBeTruthy();
-
-  // Open Review selections drawer
-  fireEvent.click(screen.getByRole('button', { name: 'Review selections' }));
-  expect(screen.getByRole('dialog', { name: 'Selected AVS answers' })).toBeTruthy();
-
-  // Click candidate inside drawer to inspect
-  const drawerItem = screen.getByRole('button', { name: 'Inspect candidate c_drawer' });
-  fireEvent.click(drawerItem);
-
-  expect(onFrameClick).toHaveBeenCalledTimes(1);
-  expect(onFrameClick).toHaveBeenCalledWith(
-    expect.objectContaining({
-      frame: expect.objectContaining({ candidate_id: 'c_drawer' }),
-    }),
-  );
 });
 
 test('asserts a stale-results notice appears after a committed query edit and disappears after a new search at that revision', async () => {

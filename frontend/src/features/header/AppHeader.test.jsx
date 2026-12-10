@@ -9,7 +9,6 @@ test('uses the VBS 2027 competition title and no tab buttons', () => {
       <AppHeader
         isHealthy
         healthData={{}}
-        onOpenDocs={jest.fn()}
       />
     </VbsSessionProvider>,
   );
