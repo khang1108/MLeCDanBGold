@@ -33,6 +33,7 @@ export const resolveApiUrl = (value) => {
 };
 
 const errorMessage = (payload, status) => {
+  if (typeof payload?.error?.message === 'string' && payload.error.message) return payload.error.message;
   if (typeof payload?.detail === 'string') return payload.detail;
   if (Array.isArray(payload?.detail)) {
     return payload.detail.map((item) => item?.msg || String(item)).filter(Boolean).join('; ')
@@ -85,7 +86,7 @@ export const requestJson = async (path, {
   if (!response.ok) {
     const error = new Error(errorMessage(payload, response.status));
     error.status = response.status;
-    const code = payload?.detail?.code;
+    const code = payload?.error?.code ?? payload?.detail?.code;
     if (typeof code === 'string' && code.trim()) error.code = code;
     throw error;
   }
@@ -136,6 +137,8 @@ export const requestFormData = async (path, formData, {
   if (!response.ok) {
     const error = new Error(errorMessage(payload, response.status));
     error.status = response.status;
+    const code = payload?.error?.code ?? payload?.detail?.code;
+    if (typeof code === 'string' && code.trim()) error.code = code;
     throw error;
   }
   return payload;
