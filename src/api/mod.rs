@@ -6,6 +6,7 @@
 //! protocol details; handlers delegate to `search`, `trail`, `hypothesis`, `dres`.
 //! The only mutable state is the Evidence Snapshot LRU (spec §2).
 
+mod dres;
 mod media;
 mod retrieval;
 
@@ -176,6 +177,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/health", get(health))
         .merge(retrieval::routes())
         .merge(media::routes())
+        .merge(dres::routes())
         .with_state(state)
         .layer(limit)
         .layer(cors)

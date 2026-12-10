@@ -60,7 +60,6 @@ pub struct SearchRequest {
     pub top_paths: Option<usize>,
     /// Operator id; when connected to DRES, results are logged (best effort).
     #[serde(default)]
-    #[allow(dead_code)] // Task 6 consumes this field for best-effort DRES logging.
     pub user_id: Option<String>,
 }
 
@@ -190,7 +189,9 @@ async fn search_route(
         .expect(SNAPSHOT_LOCK_POISONED)
         .insert(Snapshot::new(result, cfg.decode.clone()));
 
-    // Task 6: best-effort DRES result log goes here.
+    if let Some(user_id) = req.user_id.clone().filter(|u| !u.trim().is_empty()) {
+        super::dres::spawn_result_log(state.clone(), user_id, &req.events, paths.clone());
+    }
 
     Ok(Json(SearchResponse { snapshot_id, paths }))
 }
