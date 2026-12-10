@@ -9,6 +9,8 @@ import {
 } from "../videoSource";
 import { frameUrl, listVideoFrames, nearestFrame } from "../../../api/media";
 
+const MILLISECONDS_PER_SECOND = 1000;
+
 // The player page endpoint returns HTML, so the inspector uses the raw MP4
 // stream and seeks native media time to the selected canonical timestamp.
 const ImageModal = ({
@@ -18,6 +20,7 @@ const ImageModal = ({
   query,
   onClose,
   eventTrail,
+  trailContext,
   onOpenSubmission,
   isSubmissionOpening = false,
 }) => {
@@ -28,15 +31,17 @@ const ImageModal = ({
   const [videoDuration, setVideoDuration] = useState(0);
   const targetTime = useMemo(
     () => {
+      const trailTimestamp = eventTrail?.result?.path?.timestamps_ms?.[eventTrail.focusedEvent ?? 0];
+      if (Number.isFinite(trailTimestamp)) return trailTimestamp / MILLISECONDS_PER_SECOND;
       const requestedTimestamp = Number(initialTimestampMs);
       const timestampMs = Number.isInteger(requestedTimestamp) && requestedTimestamp >= 0
         ? requestedTimestamp
         : Number(frame.timestamp_ms);
       return Number.isInteger(timestampMs) && timestampMs >= 0
-        ? timestampMs / 1000
+        ? timestampMs / MILLISECONDS_PER_SECOND
         : null;
     },
-    [frame.timestamp_ms, initialTimestampMs],
+    [frame.timestamp_ms, initialTimestampMs, eventTrail?.result?.path, eventTrail?.focusedEvent],
   );
   const streamUrl = useMemo(
     () => getStreamVideoUrl(frame.video_id, frame.timestamp_ms),
@@ -139,110 +144,34 @@ const ImageModal = ({
     updatePlaybackTime(nextTime);
   }, [updatePlaybackTime]);
 
-  const effectiveTrailEvents = useMemo(() => {
-    if (Array.isArray(eventTrail?.context?.events) && eventTrail.context.events.length > 0) {
-      return eventTrail.context.events;
-    }
-    if (Array.isArray(events) && events.length > 0) {
-      return events.map((e, idx) => (
-        typeof e === 'string'
-          ? { id: `E${idx + 1}`, text: e }
-          : { id: e.id || `E${idx + 1}`, text: e.text || e.canonical_text || '' }
-      ));
-    }
-    return [];
-  }, [eventTrail?.context?.events, events]);
+  const effectiveTrailEvents = eventTrail?.context?.events || trailContext?.events || events;
+  const selectedEvent = Number.isInteger(eventTrail?.focusedEvent) ? eventTrail.focusedEvent : 0;
+  const eventLabel = eventTrail?.result ? `E${selectedEvent + 1}` : frame.eventLabel || frame.event_label;
+  const selectedText = effectiveTrailEvents[selectedEvent];
+  const displayQuery = eventTrail?.result
+    ? (typeof selectedText === 'string' ? selectedText : selectedText?.text || '')
+    : frame.eventText || frame.event_text || query || '';
 
-  const [selectedEventId, setSelectedEventId] = useState(null);
+  useEffect(() => {
+    const path = eventTrail?.result?.path;
+    const timestampMs = path?.timestamps_ms?.[selectedEvent];
+    if (!Number.isFinite(timestampMs)) return;
+    setActiveFrameId(path.frame_ids[selectedEvent]);
+    handleVideoSeek(timestampMs / MILLISECONDS_PER_SECOND);
+  }, [eventTrail?.result?.path, selectedEvent, handleVideoSeek]);
 
-  const eventLabel = useMemo(() => {
-    if (selectedEventId) return selectedEventId;
-    return frame.eventLabel || frame.event_label || null;
-  }, [selectedEventId, frame.eventLabel, frame.event_label]);
-
-  const displayQuery = useMemo(() => {
-    if (selectedEventId && effectiveTrailEvents?.length) {
-      const match = effectiveTrailEvents.find(
-        (e) => (typeof e === 'object' && e?.id === selectedEventId)
-      );
-      if (match?.text) return match.text;
-    }
-    if (frame?.eventText) return frame.eventText;
-    if (frame?.event_text) return frame.event_text;
-    if (Number.isInteger(frame?.eventIndex) && events?.[frame.eventIndex]) {
-      const ev = events[frame.eventIndex];
-      return typeof ev === 'string' ? ev : ev?.text || ev?.canonical_text || '';
-    }
-    if (Number.isInteger(frame?.event_index) && events?.[frame.event_index]) {
-      const ev = events[frame.event_index];
-      return typeof ev === 'string' ? ev : ev?.text || ev?.canonical_text || '';
-    }
-    return query || '';
-  }, [
-    selectedEventId,
-    effectiveTrailEvents,
-    frame?.eventText,
-    frame?.event_text,
-    frame?.eventIndex,
-    frame?.event_index,
-    events,
-    query,
-  ]);
-
-  const handleUse = useCallback(async (eventId) => {
-    if (!eventId || !eventTrail?.act) return;
-    const video = videoRef.current;
-    const currentTime = video?.currentTime ?? playbackTime ?? 0;
-    const timestampMs = Math.max(0, Math.round(currentTime * 1000));
-    const resolved = nearestFrame(frames, timestampMs);
-    if (!resolved) return;
-    await eventTrail.act({ type: 'use_frame', event_id: eventId, frame_id: resolved.frame_id });
+  const handleUse = useCallback((i) => {
+    const currentTime = videoRef.current?.currentTime ?? playbackTime ?? 0;
+    const resolved = nearestFrame(frames, Math.max(0, Math.round(currentTime * MILLISECONDS_PER_SECOND)));
+    if (resolved) eventTrail?.useFrame?.(i, resolved.frame_id);
   }, [eventTrail, frames, playbackTime]);
 
-  const handleClearAnchor = useCallback(async (eventId) => {
-    if (!eventId || !eventTrail?.act) return;
-    await eventTrail.act({ type: 'clear_anchor', event_id: eventId });
-  }, [eventTrail]);
-
-  const handleUndo = useCallback(async () => {
-    if (!eventTrail?.undo) return;
-    await eventTrail.undo();
-  }, [eventTrail]);
-
-  const handleSetWindow = useCallback(async (action) => {
-    if (!eventTrail?.act) return;
-    await eventTrail.act(action);
-  }, [eventTrail]);
-
-  const handleClearWindow = useCallback(async () => {
-    if (!eventTrail?.act) return;
-    await eventTrail.act({ type: 'clear_window' });
-  }, [eventTrail]);
-
-  const handleExitTrail = useCallback(async () => {
-    if (eventTrail?.close) {
-      await eventTrail.close({ suppressError: true });
-    }
-  }, [eventTrail]);
-
-  const handleBack = useCallback(async () => {
-    if (eventTrail?.back) {
-      await eventTrail.back();
-    }
-    onClose();
-  }, [eventTrail, onClose]);
-
-  const handleSubmitFromTrail = useCallback((selection) => {
-    if (!selection || !Number.isFinite(selection.timestamp_ms)) return;
-    if (typeof onOpenSubmission === 'function') {
-      const videoId = eventTrail?.state?.video_id || frame.video_id;
-      onOpenSubmission({
-        videoId,
-        startMs: selection.timestamp_ms,
-        endMs: selection.timestamp_ms,
-      });
-    }
-  }, [eventTrail?.state?.video_id, frame.video_id, onOpenSubmission]);
+  const handleSubmitFromTrail = useCallback((i) => {
+    const path = eventTrail?.result?.path;
+    const timestampMs = path?.timestamps_ms?.[i];
+    if (!Number.isFinite(timestampMs)) return;
+    onOpenSubmission?.({ videoId: path.video_id, startMs: timestampMs, endMs: timestampMs });
+  }, [eventTrail?.result?.path, onOpenSubmission]);
 
   const currentTimestampMs = useMemo(() => {
     const video = videoRef.current;
@@ -250,7 +179,7 @@ const ImageModal = ({
       ? video.currentTime
       : playbackTime;
     return Number.isFinite(currentTime) && currentTime >= 0
-      ? Math.round(currentTime * 1000)
+      ? Math.round(currentTime * MILLISECONDS_PER_SECOND)
       : (Number.isFinite(frame.timestamp_ms) ? frame.timestamp_ms : 0);
   }, [playbackTime, frame.timestamp_ms]);
 
@@ -261,7 +190,7 @@ const ImageModal = ({
       ? video.currentTime
       : playbackTime;
     const timestampMs = Number.isFinite(currentTime) && currentTime >= 0
-      ? Math.round(currentTime * 1000)
+      ? Math.round(currentTime * MILLISECONDS_PER_SECOND)
       : (Number.isFinite(frame.timestamp_ms) ? frame.timestamp_ms : 0);
     const videoId = typeof frame.video_id === 'string' ? frame.video_id.trim() : '';
 
@@ -463,7 +392,7 @@ const ImageModal = ({
                 <div className="modal-viewer-top-right">
                   {isTheaterMode && (
                     <>
-                      {canSubmitFrame && !eventTrail?.state && (
+                      {canSubmitFrame && !eventTrail?.result && (
                         <button
                           type="button"
                           className="modal-viewer-action-btn submit-btn"
@@ -581,7 +510,7 @@ const ImageModal = ({
                     duration={videoDuration}
                     onSeek={handleVideoSeek}
                     onTogglePlayback={togglePlayback}
-                    onSubmit={canSubmitFrame && !eventTrail?.state ? handleDirectSubmit : undefined}
+                    onSubmit={canSubmitFrame && !eventTrail?.result ? handleDirectSubmit : undefined}
                     isSubmitting={isSubmissionOpening}
                     onToggleTheater={toggleTheater}
                     isTheaterMode={isTheaterMode}
@@ -615,11 +544,11 @@ const ImageModal = ({
                 </div>
               )}
             </div>
-            <div className={`modal-inspector-column ${eventTrail?.state ? 'trail-active' : 'kis-mode'}`}>
+            <div className={`modal-inspector-column ${eventTrail?.result ? 'trail-active' : 'kis-mode'}`}>
               <div className="inspector-header">
                 <div className="inspector-header-top">
                   <span className="inspector-title">
-                    {eventTrail?.state ? 'Hypothesis Explorer' : 'Frame Inspector'}
+                    {eventTrail?.result ? 'Hypothesis Explorer' : 'Frame Inspector'}
                   </span>
                   <button
                     type="button"
@@ -630,16 +559,16 @@ const ImageModal = ({
                     ×
                   </button>
                 </div>
-                {!eventTrail?.state && (
+                {!eventTrail?.result && (
                   (eventTrail?.context && typeof eventTrail?.open === 'function') ||
                   canSubmitFrame
                 ) && (
                   <div className="inspector-header-actions">
-                    {eventTrail?.context && !eventTrail?.state && typeof eventTrail?.open === 'function' && (
+                    {eventTrail?.context && !eventTrail?.result && typeof eventTrail?.open === 'function' && (
                       <button
                         type="button"
                         className="btn-trail-row-start inspector-action-btn"
-                        onClick={() => eventTrail.open(eventTrail.context)}
+                        onClick={() => eventTrail.open(trailContext || eventTrail.context)}
                         disabled={eventTrail.pending}
                         title="Explore timeline alignment with Hypothesis Explorer"
                         aria-label="Explore"
@@ -647,7 +576,7 @@ const ImageModal = ({
                         Explore
                       </button>
                     )}
-                    {canSubmitFrame && !eventTrail?.state && (
+                    {canSubmitFrame && !eventTrail?.result && (
                       <button
                         type="button"
                         className="frame-submit-button inspector-header-submit-btn inspector-action-btn"
@@ -672,37 +601,15 @@ const ImageModal = ({
                   <p className="modal-query-text">{displayQuery.trim()}</p>
                 </div>
               )}
-              {eventTrail?.state ? (
+              {eventTrail?.result ? (
                 <div className="inspector-content">
                   {frames.length === 0 && <p role="status">No keyframe near this time</p>}
                   <EventTrailPanel
-                    events={effectiveTrailEvents}
-                    state={eventTrail.state}
-                    pending={eventTrail.pending}
-                    error={eventTrail.error}
-                    alternatives={eventTrail.alternatives}
-                    previewAlternative={eventTrail.previewAlternativeState}
-                    isLoadingAlternatives={eventTrail.isLoadingAlternatives}
-                    focusedModeId={eventTrail.focusedEventId || eventTrail.focusedModeId}
-                    focusedEventId={eventTrail.focusedEventId}
-                    currentQueryRevision={eventTrail.currentQueryRevision ?? eventTrail.context?.kisRevision}
-                    selectedEventId={selectedEventId}
-                    onSelectEvent={setSelectedEventId}
-                    onFocusEvent={eventTrail.focusEvent}
-                    onPreviewAlternative={eventTrail.previewAlternative}
-                    onClearPreview={eventTrail.clearPreview}
+                    {...eventTrail}
                     onUse={frames.length ? handleUse : undefined}
-                    onKeep={eventTrail.keep}
-                    onRejectMode={eventTrail.rejectMode}
-                    onUseAlternative={eventTrail.useAlternative}
-                    onClearAnchor={handleClearAnchor}
-                    onUndo={handleUndo}
-                    onSetWindow={handleSetWindow}
-                    onClearWindow={handleClearWindow}
-                    onBack={handleBack}
-                    onExitTrail={handleExitTrail}
-                    onSubmit={handleSubmitFromTrail}
-                    hideRail={true}
+                    onSubmit={onOpenSubmission ? handleSubmitFromTrail : undefined}
+                    onExitTrail={eventTrail.close}
+                    hideRail
                   />
                 </div>
               ) : (
@@ -717,21 +624,15 @@ const ImageModal = ({
               )}
             </div>
           </div>
-          {eventTrail?.state && (
+          {eventTrail?.result && (
             <div className="modal-bottom-trail-rail" data-testid="modal-bottom-trail-rail">
               <EventRail
                 events={effectiveTrailEvents}
-                path={eventTrail.state.path}
-                lastValidPath={eventTrail.state.last_valid_path}
-                isExhausted={eventTrail.state.status === 'exhausted'}
-                approvedEventIds={eventTrail.state.approved_event_ids}
-                rejectedCounts={eventTrail.state.rejected_counts}
-                selectedEventId={selectedEventId || eventTrail.focusedEventId || effectiveTrailEvents[0]?.id}
-                transition={eventTrail.state.transition}
-                onSelectEvent={(id) => {
-                  setSelectedEventId(id);
-                  eventTrail.focusEvent?.(id);
-                }}
+                path={eventTrail.result.path}
+                anchored={eventTrail.anchored}
+                rejected={eventTrail.rejected}
+                focusedEvent={selectedEvent}
+                onSelectEvent={eventTrail.focusEvent}
                 horizontal
               />
             </div>

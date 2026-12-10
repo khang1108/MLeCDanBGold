@@ -6,6 +6,7 @@ import { SearchWorkspace } from './features/search';
 import { useHealthCheck } from './features/health';
 import { VbsSessionProvider, useVbsSession } from './features/vbs/contexts/VbsSessionContext';
 import { SubmissionDialog, useDirectSubmission } from './features/submission';
+import { useEventTrail } from './features/event-trail';
 import { DEFAULT_TOP_PATHS } from './features/search-controls/components/ToolBox';
 
 const AppShell = ({
@@ -30,6 +31,12 @@ const AppShell = ({
     selectedTask,
     onSessionRejected: invalidateSession,
   });
+
+  const trail = useEventTrail();
+  const trailClose = trail.close;
+  const snapshotId = selectedFrame?.trailContext?.snapshotId;
+  const videoId = selectedFrame?.trailContext?.videoId;
+  useEffect(() => { trailClose(); }, [snapshotId, videoId, trailClose]);
 
   const handleQueryFrameClick = (selection) => {
     setSelectedFrame(selection);
@@ -94,18 +101,16 @@ const AppShell = ({
       </main>
 
       {selectedFrame && (
-        // The EventTrail is disconnected until it is rebuilt on /trail/decode
-        // over `trailContext`; the modal is a plain inspector meanwhile.
         <ImageModal
           frame={selectedFrame.frame}
           events={selectedFrame.trailContext?.events || []}
           query={modalQuery}
           initialTimestampMs={selectedFrame.initialTimestampMs}
           trailContext={selectedFrame.trailContext}
-          eventTrail={undefined}
+          eventTrail={{ ...trail, context: trail.context || selectedFrame.trailContext }}
           onOpenSubmission={connectedUserId ? submission.open : undefined}
           isSubmissionOpening={submission.opening}
-          onClose={() => setSelectedFrame(null)}
+          onClose={() => { trail.close(); setSelectedFrame(null); }}
         />
       )}
       {submission.dialog && (

@@ -3,6 +3,14 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import App from "./App";
 import { getCurrentDresTask, submitDresAnswer } from "./api/submissions";
 
+import { decodeTrail } from './api/trail';
+import { hypothesize } from './api/hypothesis';
+import { searchEvents } from './api/retrieval';
+jest.mock('./api/trail', () => ({ ...jest.requireActual('./api/trail'), decodeTrail: jest.fn() }));
+jest.mock('./api/hypothesis', () => ({ hypothesize: jest.fn() }));
+jest.mock('./api/retrieval', () => ({ searchEvents: jest.fn() }));
+let mockRealWorkspace = false;
+
 const jsonResponse = (payload, status = 200) => ({
   ok: status >= 200 && status < 300,
   status,
@@ -10,7 +18,12 @@ const jsonResponse = (payload, status = 200) => ({
 });
 
 jest.mock("./features/search/components/SearchWorkspace", () => (
-  function FakeUnifiedWorkspace({ onFrameClick, onOpenSubmission, userId, onQueryChange }) {
+  function FakeUnifiedWorkspace(props) {
+    if (mockRealWorkspace) {
+      const Workspace = jest.requireActual('./features/search/components/SearchWorkspace').default;
+      return <Workspace {...props} />;
+    }
+    const { onFrameClick, onOpenSubmission, userId, onQueryChange } = props;
     const frame = {
       frame_id: "V01/5000",
       video_id: "V01",
@@ -57,6 +70,8 @@ jest.mock("./features/health/hooks/useHealthCheck", () => ({
 
 
 beforeEach(() => {
+  mockRealWorkspace = false;
+  decodeTrail.mockReset();
   localStorage.clear();
   getCurrentDresTask.mockReset().mockResolvedValue({
     user_id: 'team-a',
@@ -272,4 +287,25 @@ test('keyboard shortcut Ctrl+I focuses User ID input', () => {
   // Press Ctrl+I
   fireEvent.keyDown(window, { key: 'i', code: 'KeyI', ctrlKey: true });
   expect(document.activeElement).toBe(userIdInput);
+});
+
+
+test('search, inspect and Reject E1 re-decodes the snapshot and shows the new frame', async () => {
+  mockRealWorkspace = true;
+  const path = { video_id: 'V01', score: 1, frame_ids: ['V01/5000'], timestamps_ms: [5000] };
+  hypothesize.mockResolvedValue({ grounded: true, events: [{ text: 'woman enters', start_char: 0, end_char: 12 }] });
+  searchEvents.mockResolvedValue({ snapshot_id: 'snap-1', paths: [path] });
+  decodeTrail.mockResolvedValue({ status: 'ok', path: { ...path, frame_ids: ['V01/7000'], timestamps_ms: [7000] }, alternatives: [] });
+  render(<App />);
+  fireEvent.change(document.getElementById('event-query'), { target: { value: 'woman enters' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+  await screen.findByTestId('query-hypothesis-editor');
+  fireEvent.click(document.querySelector('.query-search-btn'));
+  fireEvent.click(await screen.findByAltText('Frame V01/5000'));
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+  await waitFor(() => expect(decodeTrail).toHaveBeenCalledWith(expect.objectContaining({
+    snapshotId: 'snap-1', videoId: 'V01', anchors: [null], rejectedFrames: [['V01/5000']], exclusions: [[]],
+  })));
+  expect(await screen.findByAltText('Selected frame V01/7000')).toBeInTheDocument();
 });

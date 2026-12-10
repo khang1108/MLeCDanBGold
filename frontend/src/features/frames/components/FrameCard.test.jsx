@@ -111,58 +111,9 @@ test('freezes the canonical video and timestamp when display details differ', ()
   expect(onOpenSubmission).toHaveBeenCalledWith({ videoId: 'V01', startMs: 12_345, endMs: 12_345 });
 });
 
-test('Step 2 (Task 7): renders non-ranking badge when explored or exhausted without hiding or altering metadata', () => {
-  const frame = { frame_id: 'f1', video_id: 'V01', timestamp_ms: 5000 };
-
-  const { rerender } = render(<FrameCard frame={frame} annotation="explored" />);
-  expect(screen.getByText('Explored')).toBeTruthy();
-
-  rerender(<FrameCard frame={frame} annotation="exhausted" />);
-  expect(screen.getByText('Exhausted')).toBeTruthy();
-
-  rerender(<FrameCard frame={frame} annotation="unvisited" />);
-  expect(screen.queryByText('Explored')).toBeNull();
-  expect(screen.queryByText('Exhausted')).toBeNull();
-});
-
 test('renders eventLabel badge when provided', () => {
   const frame = { frame_id: 'f-event', video_id: 'V01', timestamp_ms: 1200 };
   render(<FrameCard frame={frame} eventLabel="E2" />);
   expect(screen.getByText('E2')).toBeTruthy();
   expect(screen.getByText('V01')).toBeTruthy();
 });
-
-test('does not render Approve or Decline buttons even when showTrailActions is true', () => {
-  // Approve/Decline interaction paradigm has been removed; trail interaction is
-  // now exclusively through the Hypothesis Explorer opened via ImageModal.
-  const frame = { frame_id: 'f-trail', video_id: 'V01', timestamp_ms: 2000 };
-  render(
-    <FrameCard
-      frame={frame}
-      showTrailActions={true}
-    />,
-  );
-  expect(screen.queryByText(/approve/i)).toBeNull();
-  expect(screen.queryByText(/decline/i)).toBeNull();
-});
-
-test('renders clear anchor button when showTrailActions and onClearAnchor are provided', () => {
-  const frame = { frame_id: 'f-clear', video_id: 'V01', timestamp_ms: 2000 };
-  const onClearAnchor = jest.fn();
-
-  render(
-    <FrameCard
-      frame={frame}
-      showTrailActions={true}
-      onClearAnchor={onClearAnchor}
-    />,
-  );
-
-  const clearBtn = screen.getByRole('button', { name: /clear anchor/i });
-  expect(clearBtn).toBeTruthy();
-
-  fireEvent.click(clearBtn);
-  expect(onClearAnchor).toHaveBeenCalledTimes(1);
-});
-
-

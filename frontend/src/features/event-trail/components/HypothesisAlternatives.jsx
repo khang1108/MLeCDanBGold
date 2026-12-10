@@ -1,101 +1,26 @@
+/** Alternative occurrences for one focused event, without mutating on preview. */
 import React from 'react';
 import { frameUrl } from '../../../api/media';
+const MS_PER_SECOND = 1000;
+const TIME_DECIMALS = 2;
 
-const formatSeconds = (timestampMs) => {
-  if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) return '—';
-  return `${(timestampMs / 1000).toFixed(2)}s`;
-};
-
-const HypothesisAlternatives = ({
-  eventId = null,
-  alternatives = [],
-  activeAlternativeId = null,
-  isLoading = false,
-  disabled = false,
-  isExhausted = false,
-  onPreview,
-  onUse, // Included to verify it's not called on preview click
-}) => {
-  if (isExhausted) {
-    return null;
-  }
-
-  if (isLoading) {
-    return (
-      <div className="hypothesis-alternatives loading" role="status">
-        <span className="alternatives-spinner">⏳</span>
-        <span className="body-sm text-muted">Loading complete-path alternatives...</span>
-      </div>
-    );
-  }
-
-  if (!alternatives || alternatives.length === 0) {
-    const targetLabel = eventId || 'selected event';
-    return (
-      <div className="hypothesis-alternatives empty" role="status">
-        <p className="body-sm text-muted hypothesis-no-alternatives">
-          No distinct alternative occurrences found for {targetLabel} under the current constraints.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="hypothesis-alternatives" aria-label="Alternative Occurrences">
-      <div className="hypothesis-alternatives-header">
-        <span className="hypothesis-alternatives-title">Alternative Occurrences</span>
-        <span className="body-xs text-muted">
-          ({alternatives.length} candidate {alternatives.length === 1 ? 'mode' : 'modes'})
-        </span>
-      </div>
-
-      <div className="hypothesis-alternatives-strip" role="list">
-        {alternatives.map((alt) => {
-          const altId = alt.alternative_id;
-          const isActive = activeAlternativeId === altId;
-          const tsText = formatSeconds(alt.representative_timestamp_ms);
-          const previewImg = alt.representative_frame_id
-            ? frameUrl(alt.representative_frame_id)
-            : null;
-
-          return (
-            <button
-              key={altId}
-              type="button"
-              className={`hypothesis-alt-card ${isActive ? 'active' : ''} ${alt.is_current ? 'current' : ''}`}
-              disabled={disabled}
-              onClick={() => onPreview?.(alt)}
-              aria-label={`Preview alternative ${altId} at ${tsText}`}
-              title={`Preview alternative at ${tsText}`}
-            >
-              <div className="hypothesis-alt-thumb">
-                {previewImg ? (
-                  <img
-                    src={previewImg}
-                    alt={`Alternative frame ${alt.representative_frame_id}`}
-                    className="hypothesis-alt-img"
-                  />
-                ) : (
-                  <div className="hypothesis-alt-no-thumb">{alt.representative_frame_id || 'No Frame'}</div>
-                )}
-                {alt.is_current && (
-                  <span className="alt-badge badge-current">Current</span>
-                )}
-                {isActive && (
-                  <span className="alt-badge badge-preview">Previewing</span>
-                )}
-              </div>
-
-              <div className="hypothesis-alt-meta">
-                <span className="hypothesis-alt-time">{tsText}</span>
-                <span className="hypothesis-alt-frame">{alt.representative_frame_id || 'No Frame'}</span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+const HypothesisAlternatives = ({ eventIndex = 0, alternatives = [], previewAlternative, pending = false, setPreviewAlternative, useAlternative: onUseAlternative, rejectAlternative }) => (
+  <div className="hypothesis-alternatives" aria-label="Alternative Occurrences">
+    {alternatives.length === 0 && <p role="status">No distinct alternative occurrences found for E{eventIndex + 1} under the current constraints.</p>}
+    <div className="hypothesis-alternatives-strip" role="list">
+      {alternatives.map((alt) => (
+        <div role="listitem" key={alt.frame_id} className={`hypothesis-alt-card ${previewAlternative?.frame_id === alt.frame_id ? 'active' : ''}`}
+          onMouseEnter={() => setPreviewAlternative?.(alt)} onMouseLeave={() => setPreviewAlternative?.(null)}>
+          <img className="hypothesis-alt-img" src={frameUrl(alt.frame_id)} alt={`Alternative frame ${alt.frame_id}`} />
+          <span>{alt.frame_id}</span>
+          <span>{(alt.timestamp_ms / MS_PER_SECOND).toFixed(TIME_DECIMALS)}s</span>
+          <span>Score: {alt.score}</span>
+          {alt.is_current && <span className="alt-badge badge-current">Current</span>}
+          <button type="button" disabled={pending} onFocus={() => setPreviewAlternative?.(alt)} onClick={() => onUseAlternative?.(eventIndex, alt)}>Use</button>
+          <button type="button" disabled={pending} onClick={() => rejectAlternative?.(eventIndex, alt)}>Reject alternative</button>
+        </div>
+      ))}
     </div>
-  );
-};
-
+  </div>
+);
 export default HypothesisAlternatives;

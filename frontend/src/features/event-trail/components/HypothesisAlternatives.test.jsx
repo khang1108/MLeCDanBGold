@@ -1,83 +1,46 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import HypothesisAlternatives from './HypothesisAlternatives';
 
-const mockAlternatives = [
-  {
-    alternative_id: 'alt_current',
-    event_id: 'E1',
-    representative_frame_id: 'v/10000',
-    representative_frame_idx: 100,
-    representative_timestamp_ms: 10000,
-    is_current: true,
-    score: 0.95,
-    path: [],
-  },
-  {
-    alternative_id: 'alt_later',
-    event_id: 'E1',
-    representative_frame_id: 'v/70000',
-    representative_frame_idx: 700,
-    representative_timestamp_ms: 70000,
-    is_current: false,
-    score: 0.88,
-    path: [],
-  },
+const alternatives = [
+  { frame_id: 'v/1000', timestamp_ms: 1000, score: 0.95, is_current: true, exclusion_window: [500, 1500] },
+  { frame_id: 'v/70000', timestamp_ms: 70000, score: 0.88, is_current: false, exclusion_window: [69000, 71000] },
 ];
 
-describe('HypothesisAlternatives', () => {
-  test('previewing an alternative does not call mutation action', async () => {
-    const onPreview = jest.fn();
-    const onUse = jest.fn();
+test('hover previews without mutation and leaving clears the preview', () => {
+  const setPreviewAlternative = jest.fn();
+  const useAlternative = jest.fn();
+  render(<HypothesisAlternatives alternatives={alternatives} setPreviewAlternative={setPreviewAlternative} useAlternative={useAlternative} />);
+  const card = screen.getAllByRole('listitem')[1];
+  fireEvent.mouseEnter(card);
+  expect(setPreviewAlternative).toHaveBeenCalledWith(alternatives[1]);
+  expect(useAlternative).not.toHaveBeenCalled();
+  fireEvent.mouseLeave(card);
+  expect(setPreviewAlternative).toHaveBeenLastCalledWith(null);
+});
 
-    render(
-      <HypothesisAlternatives
-        alternatives={mockAlternatives}
-        onPreview={onPreview}
-        onUse={onUse}
-      />
-    );
+test('renders canonical thumbnails, time, score and current badge', () => {
+  render(<HypothesisAlternatives alternatives={alternatives} />);
+  expect(screen.getByText('Current')).toBeInTheDocument();
+  expect(screen.getByText('70.00s')).toBeInTheDocument();
+  expect(screen.getByText('Score: 0.88')).toBeInTheDocument();
+  expect(screen.getByAltText('Alternative frame v/1000')).toHaveAttribute('src', expect.stringContaining('/frames/v/1000'));
+});
 
-    // Click button with timestamp 70.00s
-    const button = screen.getByRole('button', { name: /70\.00s/i });
-    expect(button).toBeInTheDocument();
-    fireEvent.click(button);
+test('Use and Reject pass event index and the complete alternative', () => {
+  const useAlternative = jest.fn();
+  const rejectAlternative = jest.fn();
+  render(<HypothesisAlternatives eventIndex={1} alternatives={alternatives} useAlternative={useAlternative} rejectAlternative={rejectAlternative} />);
+  const card = within(screen.getAllByRole('listitem')[1]);
+  fireEvent.click(card.getByRole('button', { name: 'Use' }));
+  fireEvent.click(card.getByRole('button', { name: 'Reject alternative' }));
+  expect(useAlternative).toHaveBeenCalledWith(1, alternatives[1]);
+  expect(rejectAlternative).toHaveBeenCalledWith(1, alternatives[1]);
+});
 
-    expect(onPreview).toHaveBeenCalledWith(mockAlternatives[1]);
-    expect(onUse).not.toHaveBeenCalled();
-  });
-
-  test('shows loading indicator when isLoading is true', () => {
-    render(<HypothesisAlternatives isLoading={true} />);
-    expect(screen.getByText(/loading complete-path alternatives/i)).toBeInTheDocument();
-  });
-
-  test('renders current badge and frame coordinates correctly', () => {
-    render(
-      <HypothesisAlternatives
-        alternatives={mockAlternatives}
-        activeAlternativeId="alt_later"
-      />
-    );
-
-    expect(screen.getByText('Current')).toBeInTheDocument();
-    expect(screen.getByText('Previewing')).toBeInTheDocument();
-    expect(screen.getByText('v/10000')).toBeInTheDocument();
-    expect(screen.getByText('v/70000')).toBeInTheDocument();
-  });
-
-  test('displays clear message when alternatives is empty and not exhausted', () => {
-    render(<HypothesisAlternatives eventId="E2" alternatives={[]} />);
-    expect(
-      screen.getByText('No distinct alternative occurrences found for E2 under the current constraints.')
-    ).toBeInTheDocument();
-  });
-
-  test('returns null when exhausted', () => {
-    const { container } = render(
-      <HypothesisAlternatives eventId="E2" alternatives={[]} isExhausted={true} />
-    );
-    expect(container.firstChild).toBeNull();
-  });
+test('pending disables actions and empty alternatives explain the focused event', () => {
+  const { rerender } = render(<HypothesisAlternatives alternatives={alternatives} pending />);
+  screen.getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
+  rerender(<HypothesisAlternatives eventIndex={1} />);
+  expect(screen.getByRole('status')).toHaveTextContent('No distinct alternative occurrences found for E2');
 });

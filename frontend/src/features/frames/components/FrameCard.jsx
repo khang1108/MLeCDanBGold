@@ -13,21 +13,13 @@ const FrameCard = ({
   detailStatus = 'idle',
   imageLoading = 'lazy',
   className = '',
-  annotation = 'unvisited',
   onOpenSubmission,
   isSubmissionOpening = false,
   onClick,
   onSeek,
-  showTrailActions = false,
-  isTrailPending = false,
-  onClearAnchor = null,
 }) => {
   const displayFrame = detail ? { ...frame, ...detail } : frame;
   const frameId = displayFrame.frame_id;
-  const cardClassName = [
-    className,
-    annotation && annotation !== 'unvisited' ? `trail-${annotation}` : '',
-  ].filter(Boolean).join(' ');
   const previewUrl = frameId ? frameUrl(frameId) : null;
   const hasTimestamp = Number.isFinite(displayFrame.timestamp_ms);
   const canSubmitFrame = typeof onOpenSubmission === 'function'
@@ -36,7 +28,7 @@ const FrameCard = ({
     && Number.isSafeInteger(frame.timestamp_ms)
     && frame.timestamp_ms >= 0;
   return (
-    <div className={`frame-card ${cardClassName}`.trim()} onClick={onClick}>
+    <div className={`frame-card ${className}`.trim()} onClick={onClick}>
       <div className="frame-card-header">
         <div className="frame-header-title">
           {eventLabel && (
@@ -47,12 +39,6 @@ const FrameCard = ({
           </span>
         </div>
         <div className="frame-header-meta">
-          {annotation === 'explored' && (
-            <span className="frame-trail-badge badge-explored">Explored</span>
-          )}
-          {annotation === 'exhausted' && (
-            <span className="frame-trail-badge badge-exhausted">Exhausted</span>
-          )}
           {hasTimestamp && (
             <span className="frame-time-badge">{displayFrame.timestamp_ms} ms</span>
           )}
@@ -93,26 +79,6 @@ const FrameCard = ({
           </div>
         )}
       </div>
-      {showTrailActions && (
-        <div className="frame-card-trail-actions" onClick={(e) => e.stopPropagation()}>
-          <div className="frame-trail-actions-inner">
-            {onClearAnchor && (
-              <button
-                type="button"
-                className="btn-trail-action btn-trail-clear"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClearAnchor();
-                }}
-                disabled={isTrailPending}
-                title="Clear anchor on this event"
-              >
-                Clear anchor
-              </button>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

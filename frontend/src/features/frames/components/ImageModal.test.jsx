@@ -269,404 +269,6 @@ test('closes the inspector when Escape is pressed', () => {
 
 
 
-test('Step 1: does not show Open EventTrail button under inspector when clicking a frame', () => {
-  const context = {
-    snapshotId: 'snap_1',
-    resultId: 'r_1',
-    kisRevision: 1,
-    events: [{ id: 'E1', text: 'event 1' }],
-  };
-  render(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      eventTrail={{
-        context,
-        state: null,
-        pending: false,
-        open: jest.fn(),
-      }}
-    />,
-  );
-
-  expect(screen.queryByRole('button', { name: /open eventtrail/i })).toBeNull();
-});
-
-test('Step 2: renders EventTrailPanel when state exists; selecting E2 + explore seeks player to candidate', async () => {
-  const state = {
-    session_id: 'ses_1',
-    result_id: 'r_1',
-    video_id: 'L21_V001',
-    kis_revision: 1,
-    trail_revision: 1,
-    status: 'active',
-    path: [
-      { event_id: 'E1', frame_id: 'f1', frame_idx: 10, timestamp_ms: 2000 },
-      { event_id: 'E2', frame_id: 'f2', frame_idx: 20, timestamp_ms: 7000 },
-    ],
-    last_valid_path: null,
-    approved_event_ids: [],
-    rejected_counts: {},
-    window: null,
-    submission_selection: null,
-    transition: null,
-  };
-
-  render(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [{ id: 'E1', text: 'e1' }, { id: 'E2', text: 'e2' }] },
-        state,
-        pending: false,
-        act: jest.fn(),
-      }}
-    />,
-  );
-
-  const video = await screen.findByLabelText('Video for L21_V001');
-  let currentTime = 0;
-  Object.defineProperty(video, 'duration', { configurable: true, value: 30 });
-  Object.defineProperty(video, 'currentTime', {
-    configurable: true,
-    get: () => currentTime,
-    set: (value) => { currentTime = value; },
-  });
-  fireEvent.loadedMetadata(video);
-
-  expect(screen.getByRole('region', { name: /hypothesis explorer|eventtrail exploration/i })).toBeTruthy();
-  // Select E2
-  fireEvent.click(screen.getByTestId('event-rail-item-E2'));
-  expect(screen.getAllByText('e2').length).toBeGreaterThanOrEqual(1);
-});
-
-test('Result Hypothesis Explorer wires focus, preview, Keep, Use, and Reject actions end-to-end', async () => {
-  const focusEvent = jest.fn();
-  const previewAlternative = jest.fn();
-  const clearPreview = jest.fn();
-  const keep = jest.fn();
-  const useAlternative = jest.fn();
-  const rejectMode = jest.fn();
-  const alternative = {
-    alternative_id: 'opaque-alternative-42',
-    event_id: 'E2',
-    is_current: true,
-    path: [
-      { event_id: 'E1', frame_id: 'f1', frame_idx: 10, timestamp_ms: 2000 },
-      { event_id: 'E2', frame_id: 'f2b', frame_idx: 21, timestamp_ms: 7200 },
-    ],
-  };
-  const state = {
-    session_id: 'ses_1',
-    result_id: 'r_1',
-    video_id: 'L21_V001',
-    kis_revision: 1,
-    trail_revision: 1,
-    status: 'active',
-    path: [
-      { event_id: 'E1', frame_id: 'f1', frame_idx: 10, timestamp_ms: 2000 },
-      { event_id: 'E2', frame_id: 'f2', frame_idx: 20, timestamp_ms: 7000 },
-    ],
-    last_valid_path: null,
-    approved_event_ids: [],
-    rejected_counts: {},
-    window: null,
-    submission_selection: null,
-    transition: null,
-  };
-
-  const { rerender } = render(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [{ id: 'E1', text: 'e1' }, { id: 'E2', text: 'e2' }] },
-        state,
-        pending: false,
-        alternatives: [alternative],
-        isLoadingAlternatives: false,
-        focusedEventId: 'E2',
-        currentQueryRevision: 1,
-        focusEvent,
-        previewAlternative,
-        clearPreview,
-        keep,
-        useAlternative,
-        rejectMode,
-      }}
-    />,
-  );
-
-  fireEvent.click(screen.getByTestId('event-rail-item-E2'));
-  expect(focusEvent).toHaveBeenCalledWith('E2');
-
-  fireEvent.click(screen.getByRole('button', { name: /preview alternative/i }));
-  expect(previewAlternative).toHaveBeenCalledWith(alternative);
-  expect(keep).not.toHaveBeenCalled();
-  expect(useAlternative).not.toHaveBeenCalled();
-  expect(rejectMode).not.toHaveBeenCalled();
-
-  rerender(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [{ id: 'E1', text: 'e1' }, { id: 'E2', text: 'e2' }] },
-        state,
-        pending: false,
-        alternatives: [alternative],
-        previewAlternativeState: alternative,
-        isLoadingAlternatives: false,
-        focusedEventId: 'E2',
-        currentQueryRevision: 1,
-        focusEvent,
-        previewAlternative,
-        clearPreview,
-        keep,
-        useAlternative,
-        rejectMode,
-      }}
-    />,
-  );
-
-  fireEvent.click(screen.getByRole('button', { name: /^keep$/i }));
-  expect(keep).toHaveBeenCalledWith('E2');
-
-  fireEvent.click(screen.getAllByRole('button', { name: /use this occurrence/i })[0]);
-  expect(useAlternative).toHaveBeenCalledWith('E2', 'opaque-alternative-42');
-
-  fireEvent.click(screen.getByRole('button', { name: /reject occurrence/i }));
-  expect(rejectMode).toHaveBeenCalledWith('E2', 'opaque-alternative-42');
-  expect(clearPreview).not.toHaveBeenCalled();
-});
-
-test('Step 3: Result Hypothesis Explorer Reject is disabled without an opaque alternative id', async () => {
-  const state = {
-    session_id: 'ses_1',
-    result_id: 'r_1',
-    video_id: 'L21_V001',
-    kis_revision: 1,
-    trail_revision: 1,
-    status: 'active',
-    path: [
-      { event_id: 'E1', frame_id: 'f1', frame_idx: 10, timestamp_ms: 2000 },
-      { event_id: 'E2', frame_id: 'f2', frame_idx: 20, timestamp_ms: 7000 },
-    ],
-    last_valid_path: null,
-    approved_event_ids: [],
-    rejected_counts: {},
-    window: null,
-    submission_selection: null,
-    transition: null,
-  };
-
-  const rejectMode = jest.fn();
-
-  render(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [{ id: 'E1', text: 'e1' }, { id: 'E2', text: 'e2' }] },
-        state,
-        pending: false,
-        focusedEventId: 'E2',
-        rejectMode,
-      }}
-    />,
-  );
-
-  fireEvent.click(screen.getByTestId('event-rail-item-E2'));
-
-  const rejectBtn = screen.getByRole('button', { name: /reject occurrence/i });
-  expect(rejectBtn).toBeDisabled();
-  fireEvent.click(rejectBtn);
-  expect(rejectMode).not.toHaveBeenCalled();
-});
-
-test('Step 4: Use current video timestamp replaces canonical candidate and sets submission_selection', async () => {
-  const actMock = jest.fn();
-
-  render(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [{ id: 'E1', text: 'e1' }, { id: 'E2', text: 'e2' }] },
-        state: {
-          session_id: 'ses_1',
-          result_id: 'r_1',
-          video_id: 'L21_V001',
-          kis_revision: 1,
-          trail_revision: 0,
-          status: 'active',
-          path: [
-            { event_id: 'E1', frame_id: 'f1', frame_idx: 10, timestamp_ms: 2000 },
-            { event_id: 'E2', frame_id: 'f2', frame_idx: 20, timestamp_ms: 7000 },
-          ],
-          last_valid_path: null,
-          approved_event_ids: [],
-          rejected_counts: {},
-          window: null,
-          submission_selection: null,
-          transition: null,
-        },
-        pending: false,
-        act: actMock,
-      }}
-    />
-  );
-
-  const video = await screen.findByLabelText('Video for L21_V001');
-  let currentTime = 0;
-  Object.defineProperty(video, 'duration', { configurable: true, value: 30 });
-  Object.defineProperty(video, 'currentTime', {
-    configurable: true,
-    get: () => currentTime,
-    set: (value) => { currentTime = value; },
-  });
-  fireEvent.loadedMetadata(video);
-  currentTime = 12.345;
-
-  // Select E2
-  fireEvent.click(screen.getByTestId('event-rail-item-E2'));
-
-  await waitFor(() => expect(listVideoFrames).toHaveBeenCalled());
-  // Click Use
-  const useBtn = screen.getByRole('button', { name: /use \(manual frame\)|^use$/i });
-  fireEvent.click(useBtn);
-
-  await waitFor(() => {
-    expect(actMock).toHaveBeenCalledWith({
-      type: 'use_frame',
-      event_id: 'E2',
-      frame_id: 'L21_V001/12000',
-    });
-  });
-});
-
-test('Step 5: Trail Submit uses submission_selection and hides header submit button', async () => {
-  const onOpenSubmission = jest.fn();
-  const state = {
-    session_id: 'ses_1',
-    result_id: 'r_1',
-    video_id: 'L21_V001',
-    kis_revision: 1,
-    trail_revision: 2,
-    status: 'active',
-    path: [
-      { event_id: 'E1', frame_id: 'f1', frame_idx: 10, timestamp_ms: 2000 },
-      { event_id: 'E2', frame_id: 'f12', frame_idx: 300, timestamp_ms: 12000 },
-    ],
-    last_valid_path: null,
-    approved_event_ids: ['E2'],
-    rejected_counts: {},
-    window: null,
-    submission_selection: {
-      event_id: 'E2',
-      frame_id: 'f12',
-      frame_idx: 300,
-      timestamp_ms: 12000,
-    },
-    transition: null,
-  };
-
-  const { rerender } = render(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      onOpenSubmission={onOpenSubmission}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [{ id: 'E1', text: 'e1' }, { id: 'E2', text: 'e2' }] },
-        state: { ...state, submission_selection: null },
-        pending: false,
-        act: jest.fn(),
-      }}
-    />,
-  );
-
-  // Header submit button is hidden while Trail is active
-  expect(screen.queryByRole('button', { name: 'Submit current video moment to DRES' })).toBeNull();
-
-  // Trail submit is disabled without submission_selection and displays hint
-  const submitBtn = screen.getByRole('button', { name: /^submit$/i });
-  expect(submitBtn.disabled).toBe(true);
-  expect(screen.getByText('Use a frame before submitting from Hypothesis Explorer.')).toBeTruthy();
-
-  // Rerender with submission_selection
-  rerender(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      onOpenSubmission={onOpenSubmission}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [{ id: 'E1', text: 'e1' }, { id: 'E2', text: 'e2' }] },
-        state,
-        pending: false,
-        act: jest.fn(),
-      }}
-    />,
-  );
-
-  expect(submitBtn.disabled).toBe(false);
-  fireEvent.click(submitBtn);
-
-  expect(onOpenSubmission).toHaveBeenCalledWith({
-    videoId: 'L21_V001',
-    startMs: 12000,
-    endMs: 12000,
-  });
-});
-
-test('does not render bottom alignment section in ImageModal', () => {
-  const alignedFrame = {
-    ...frame,
-    frame_ids: ['f1', 'f2'],
-    timestamps_ms: [1200, 2400],
-  };
-  render(<ImageModal frame={alignedFrame} events={['hold', 'roll']} onClose={jest.fn()} />);
-  expect(document.querySelector('.modal-bottom-alignment-section')).toBeNull();
-});
-
-test('Exit EventTrail button calls eventTrail.close', () => {
-  const closeMock = jest.fn();
-  const state = {
-    session_id: 'ses_1',
-    result_id: 'r_1',
-    video_id: 'L21_V001',
-    kis_revision: 1,
-    trail_revision: 2,
-    status: 'active',
-    path: [],
-    last_valid_path: null,
-    approved_event_ids: [],
-    rejected_counts: {},
-    window: null,
-    submission_selection: null,
-    transition: null,
-  };
-
-  render(
-    <ImageModal
-      frame={frame}
-      onClose={jest.fn()}
-      eventTrail={{
-        context: { snapshotId: 'snap_1', resultId: 'r_1', kisRevision: 1, events: [] },
-        state,
-        pending: false,
-        close: closeMock,
-      }}
-    />,
-  );
-
-  const exitButtons = screen.getAllByRole('button', { name: /^exit$/i });
-  expect(exitButtons.length).toBeGreaterThanOrEqual(1);
-
-  fireEvent.click(exitButtons[0]);
-  expect(closeMock).toHaveBeenCalledWith({ suppressError: true });
-});
-
 test('toggles theater / expanded player mode on button click and keyboard shortcut T', () => {
   render(
     <ImageModal
@@ -739,60 +341,6 @@ test('renders title on top row and 2 action buttons (Explore and Submit) on seco
   expect(submitBtn).toHaveTextContent('Submit');
 });
 
-test('renders Explore button in header when eventTrail context is present and state is inactive, and clicking it calls open', () => {
-  const openTrail = jest.fn();
-  const eventTrailProp = {
-    context: {
-      snapshotId: 'snap_1',
-      resultId: 'r_1',
-      kisRevision: 1,
-    },
-    state: null,
-    pending: false,
-    open: openTrail,
-  };
-
-  render(
-    <ImageModal
-      frame={{ frame_id: 'f_test', video_id: 'L21_V001', timestamp_ms: 1000 }}
-      eventTrail={eventTrailProp}
-      onClose={jest.fn()}
-    />
-  );
-
-  const explorerBtn = screen.getByRole('button', { name: /explore/i });
-  expect(explorerBtn).toBeTruthy();
-
-  fireEvent.click(explorerBtn);
-  expect(openTrail).toHaveBeenCalledTimes(1);
-});
-
-test('renders trail error banner in Frame Inspector mode when eventTrail.error is set', () => {
-  const eventTrailProp = {
-    context: {
-      snapshotId: 'snap_1',
-      resultId: 'r_1',
-      kisRevision: 1,
-    },
-    state: null,
-    pending: false,
-    error: 'Snapshot expired. Please rerun search.',
-    open: jest.fn(),
-  };
-
-  render(
-    <ImageModal
-      frame={{ frame_id: 'f_test', video_id: 'L21_V001', timestamp_ms: 1000 }}
-      eventTrail={eventTrailProp}
-      onClose={jest.fn()}
-    />
-  );
-
-  expect(screen.getByRole('alert')).toBeTruthy();
-  expect(screen.getByText('Snapshot expired. Please rerun search.')).toBeTruthy();
-});
-
-
 test('loads the timeline once per video and aborts when the video changes or closes', async () => {
   const { rerender, unmount } = render(<ImageModal frame={frame} onClose={jest.fn()} />);
   await waitFor(() => expect(listVideoFrames).toHaveBeenCalled());
@@ -807,14 +355,64 @@ test('loads the timeline once per video and aborts when the video changes or clo
   expect(nextSignal.aborted).toBe(true);
 });
 
+const path = { video_id: 'L21_V001', frame_ids: ['L21_V001/2000', 'L21_V001/7000'], timestamps_ms: [2000, 7000] };
+const context = { snapshotId: 'snap', videoId: 'L21_V001', path, events: ['first event', 'second event'] };
+const trail = (overrides = {}) => ({
+  context, result: { status: 'ok', path, alternatives: [] }, focusedEvent: 0,
+  anchored: new Set(), rejected: [0, 0], alternatives: [], pending: false,
+  keep: jest.fn(), rejectFrame: jest.fn(), clearAnchor: jest.fn(), focusEvent: jest.fn(),
+  close: jest.fn(), ...overrides,
+});
+
+test('Explore opens the selected search context without a request wrapper', () => {
+  const open = jest.fn();
+  render(<ImageModal frame={frame} onClose={jest.fn()} trailContext={context} eventTrail={{ context, open }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  expect(open).toHaveBeenCalledWith(context);
+});
+
+test('renders path events and sends index-based focus and feedback', () => {
+  const eventTrail = trail();
+  render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={eventTrail} />);
+  fireEvent.click(screen.getByTestId('event-rail-item-E2'));
+  expect(eventTrail.focusEvent).toHaveBeenCalledWith(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+  expect(eventTrail.keep).toHaveBeenCalledWith(0);
+});
+
+test('Use this frame resolves the nearest canonical frame for the focused index', async () => {
+  const useFrame = jest.fn();
+  render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={trail({ focusedEvent: 1, useFrame })} />);
+  const video = screen.getByLabelText('Video for L21_V001');
+  await waitFor(() => expect(screen.getByRole('button', { name: /use this frame/i })).toBeEnabled());
+  video.currentTime = 12.345;
+  fireEvent.click(screen.getByRole('button', { name: /use this frame/i }));
+  expect(useFrame).toHaveBeenCalledWith(1, 'L21_V001/12000');
+});
+
+test('trail submission uses the focused path timestamp and hides inspector submit', () => {
+  const onOpenSubmission = jest.fn();
+  render(<ImageModal frame={frame} onClose={jest.fn()} onOpenSubmission={onOpenSubmission} eventTrail={trail({ focusedEvent: 1 })} />);
+  expect(screen.queryByRole('button', { name: 'Submit this frame to DRES' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+  expect(onOpenSubmission).toHaveBeenCalledWith({ videoId: 'L21_V001', startMs: 7000, endMs: 7000 });
+});
+
+test('Exit closes the local trail', () => {
+  const close = jest.fn();
+  render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={trail({ close })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Exit' }));
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+test('keeps the inspector error visible before a trail opens', () => {
+  render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={{ context, error: 'Search expired', open: jest.fn() }} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Search expired');
+});
+
 test('disables manual Use when the timeline cannot be loaded', async () => {
   listVideoFrames.mockRejectedValueOnce(new Error('unavailable'));
-  render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={{
-    context: { events: [{ id: 'E1', text: 'event' }] },
-    state: { path: [{ event_id: 'E1', frame_id: 'v/2000', timestamp_ms: 2000 }], status: 'active' },
-    act: jest.fn(),
-  }} />);
-  fireEvent.click(screen.getByTestId('event-rail-item-E1'));
-  await waitFor(() => expect(screen.getByText('No keyframe near this time')).toBeInTheDocument());
-  expect(screen.getByRole('button', { name: /use \(manual frame\)/i })).toBeDisabled();
+  render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={trail()} />);
+  await screen.findByText('No keyframe near this time');
+  expect(screen.getByRole('button', { name: /use this frame/i })).toBeDisabled();
 });
