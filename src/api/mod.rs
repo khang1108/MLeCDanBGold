@@ -6,6 +6,8 @@
 //! protocol details; handlers delegate to `search`, `trail`, `hypothesis`, `dres`.
 //! The only mutable state is the Evidence Snapshot LRU (spec §2).
 
+mod retrieval;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -171,6 +173,7 @@ pub fn router(state: SharedState) -> Router {
     let cors = cors_layer(&serve.cors_origins);
     Router::new()
         .route("/health", get(health))
+        .merge(retrieval::routes())
         .with_state(state)
         .layer(limit)
         .layer(cors)
@@ -235,8 +238,6 @@ pub(crate) mod tests {
         Request::get(uri).body(Body::empty()).unwrap()
     }
 
-    // First used by the route tests of plan 4a Task 4.
-    #[allow(dead_code)]
     pub(crate) fn post_json(uri: &str, body: Value) -> Request<Body> {
         Request::post(uri)
             .header(header::CONTENT_TYPE, "application/json")
