@@ -7,7 +7,7 @@ retrieval, whereas EventTrail actions become temporal decoding constraints.
 
 \begin{figure}[!t]
   \centering
-  \includegraphics[width=\textwidth]{layer3.pdf}
+  \makebox[\textwidth][c]{\includegraphics[width=0.92\textwidth]{Hypotheses.pdf}}
   \caption{The two interaction mechanisms in SHI: (a) pre-retrieval
   hypothesis editing; (b) post-retrieval alignment correction and constrained
   re-decoding.}
@@ -28,14 +28,10 @@ representation if the decomposition cannot be grounded. The resulting event
 sequence is shown explicitly to the operator together with its temporal order
 and any event-specific reference images.
 
-The editor supports event-level structural operations including splitting and
-merging events, changing their order, editing or adding event descriptions, and
-attaching or removing reference images. Operators can also provide conversational
-feedback to prompt Qwen3 for targeted hypothesis revisions. Each proposed
-operation can first be previewed without modifying the active hypothesis, allowing the operator to
-compare the current and proposed event sequences before committing the change.
-Committing an edit creates a new hypothesis revision, which subsequent
-retrieval uses; the previous revision can be restored through undo.
+The editor supports structural operations including splitting, merging, reordering,
+and editing event descriptions or reference images, alongside conversational prompting.
+Edits can be previewed before committing to a new hypothesis revision, with full undo
+support.
 
 \subsection{Post-retrieval EventTrail}
 \label{sec:event-trail}
@@ -59,38 +55,27 @@ C_e(f) = P_e(f) + Q_e(f) - S[v,e,f].
 \label{eq:conditioned-path-score}
 \end{equation}
 
-The subtraction removes $S[v,e,f]$, which is counted in both terms, so
-$C_e(f)$ evaluates an occurrence by the best complete chronological path that
-contains it rather than by its frame score in isolation. Candidate frames are considered
-in descending order of $C_e(f)$. To avoid presenting several alternatives from
-the same temporal neighborhood, SHI retains a candidate only if its timestamp
-is at least $\Delta_{\mathrm{alt}}$ away from every previously retained
-representative. The process stops after $K_{\mathrm{alt}}$ alternatives have
-been selected. In the current implementation,
-$K_{\mathrm{alt}}=4$ and $\Delta_{\mathrm{alt}}=5$ seconds. Each retained
-representative is presented together with its complete decoded path, allowing
-the operator to inspect how choosing that occurrence affects the remaining
-events before committing a change.
+The subtraction removes $S[v,e,f]$, evaluating occurrences in the context of
+the complete chronological path rather than isolated frames. Candidate frames
+are ranked by $C_e(f)$ and filtered to maintain a temporal separation of at
+least $\Delta_{\mathrm{alt}}=5$\,s, selecting up to $K_{\mathrm{alt}}=4$
+distinct alternative paths. Each alternative is assigned an adaptive exclusion
+window $I_j$ bounded by adjacent occurrences ($r_{\max}=8$\,s), preventing
+overlapping rejections during subsequent steering.
 
-Each retained representative at timestamp $t_j$ is assigned a bounded
-occurrence interval $I_j$ with radius
-$r_j=\min(r_{\max},\tfrac{1}{2}\min_{k\neq j}|t_j-t_k|)$, where $r_{\max}=8$
-seconds and $r_j=r_{\max}$ when no other representative exists; intervals are
-clipped to the video boundaries, so $I_j$ defines the temporal neighborhood
-affected by rejection.
+Operators interact via three actions: \texttt{Keep} anchors the current frame,
+\texttt{Use} anchors a selected alternative and re-decodes the path, and
+\texttt{Reject} adds interval $I_j$ to the event's exclusion set. Decisions
+violating chronological order are refused, preserving constraints. If rejections
+exhaust all paths, the trail retains the last valid state with full undo support.
+Submissions use the frame selected via \texttt{Use}. Because EventTrail re-decodes
+within candidate snapshots, target videos absent from retrieval require revising
+the Query Hypothesis instead.
 
-The operator can apply three occurrence-level actions. Keep anchors the
-frame currently assigned to the focused event. Use anchors the
-representative frame of a selected alternative and re-decodes the complete
-path under that anchor. Reject adds the corresponding interval $I_j$
-to the exclusion set of the focused event only. Occurrences of the remaining
-events are not directly excluded, although their selected frames may change
-when the complete path is re-decoded under the updated temporal constraints.
-A Keep or Use that admits no chronologically feasible path, such as an anchor
-that contradicts the order of an existing one, is refused and leaves the
-constraints unchanged. If rejections remove every feasible path, the trail is
-marked exhausted and the last valid path is retained; the most recent action
-can be undone. Submissions from EventTrail use the frame selected with Use.
-EventTrail can only correct alignments within videos in the snapshot; if the
-target video was not retrieved, the operator revises the Query Hypothesis
-instead.
+\paragraph{Illustrative Walkthrough.}
+Consider searching for \emph{``A presenter speaks at a podium, an audience member raises their hand, and the presenter points towards them.''}
+Initially, LLM decomposition erroneously collapses this into two events ($E_1$: podium, $E_2$: question and pointing).
+During pre-retrieval inspection (Fig.~\ref{fig:layer3}a), the operator applies \texttt{Split} on $E_2$ to restore three grounded events $(E_1, E_2, E_3)$.
+Upon retrieval, visual ambiguity causes $E_2$ in the candidate trail (Fig.~\ref{fig:layer3}b) to latch onto an audience member adjusting glasses.
+The operator focuses on $E_2$, selects the true raising-hand candidate ($f_{\mathrm{alt}}$) via \texttt{Use}, and triggers instant re-decoding (<100\,ms).
+This anchors $f_{\mathrm{alt}}$ and snaps $E_3$ to the correct pointing frame, securing a valid submission.

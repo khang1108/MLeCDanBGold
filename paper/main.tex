@@ -8,21 +8,27 @@
 \usepackage{graphicx}
 \graphicspath{{figures/}}
 \raggedbottom
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
 
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue]{hyperref}
 \begin{document}
 
 % Working metadata only. Confirm authorship and review policy before submission.
 \title{SHI: Inspecting and Correcting Structured Hypotheses in Interactive Video Retrieval}
 \titlerunning{SHI at Video Browser Showdown 2027}
-\author{Phuc-Khang Nguyen\inst{1} \and
-Nguyen-Huy Le-Huu\inst{1} \and
-Phuc Quang Vo\inst{1} \and
-Danh-Phuong Nguyen\inst{1} \and
-Huy Dinh Nhat Truong\inst{1}}
+\author{Phuc-Khang Nguyen\inst{1,2} \and
+Nguyen-Huy Le-Huu\inst{1,2} \and
+Phuc Quang Vo\inst{1,2} \and
+Danh-Phuong Nguyen\inst{1,2} \and
+Huy Dinh Nhat Truong\inst{1,2}}
 \authorrunning{K. P. Nguyen et al.}
-\institute{University of Science, Vietnam National University Ho Chi Minh City,\\
+\institute{Faculty of Information Technology, University of Science,\\
 Ho Chi Minh City, Vietnam\\
-\email{\{24120068,24120060,24120414,24120504,24120064\}@student.hcmus.edu.vn}}
+\email{\{24120068, 24120060, 24120414, 24120504, 24120064\}@student.hcmus.edu.vn}
+\and
+Vietnam National University, Ho Chi Minh City, Vietnam}
 % Append the remaining email account names in author order when supplied.
 % Add \orcidID{...} after each author only when their real ORCID is supplied.
 \maketitle
@@ -32,6 +38,7 @@ Ho Chi Minh City, Vietnam\\
 \input{sections/related_work}
 \input{sections/system_overview}
 \input{sections/interactive_hypothesis}
+\input{sections/evaluation}
 \input{sections/conclusion}
 % \input{sections/acknowledgements}
 
@@ -39,12 +46,12 @@ Ho Chi Minh City, Vietnam\\
 \renewenvironment{thebibliography}[1]
      {\section*{\refname}
       \def\@biblabel##1{##1.}
-      \fontsize{8.5pt}{10.2pt}\selectfont
+      \fontsize{8pt}{9.5pt}\selectfont
       \list{\@biblabel{\@arabic\c@enumiv}}%
            {\settowidth\labelwidth{\@biblabel{#1}}%
             \leftmargin\labelwidth
             \advance\leftmargin\labelsep
-            \setlength{\itemsep}{-1.5pt}%
+            \setlength{\itemsep}{0.5pt plus 0.5pt}%
             \setlength{\parsep}{0pt}%
             \usecounter{enumiv}%
             \let\p@enumiv\@empty
