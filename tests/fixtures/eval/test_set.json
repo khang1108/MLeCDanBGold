@@ -1,0 +1,15 @@
+{
+  "schema_version": "hcmai-query-test-set-v2",
+  "split": "fixture",
+  "source_sha256": "fixture-source",
+  "cases": [
+    {
+      "query_id": "kis-1",
+      "kind": "kis",
+      "raw_query": "A cat then a dog",
+      "events": ["A cat", "a dog"],
+      "ground_truth": [{"video_id": "V001", "time_windows_ms": [[10, 20]], "frame_windows": [[999, 999]]}]
+    },
+    {"query_id": "other-1", "kind": "avs"}
+  ]
+}

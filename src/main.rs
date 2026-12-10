@@ -7,6 +7,9 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use serde_json::json;
 use shi::config::{Config, DEFAULT_CONFIG_PATH};
+use shi::eval::{
+    self, EvalReport, EventSource, DEFAULT_EVAL_KS, DEFAULT_EVAL_TOLERANCE_MS, EVAL_DIR,
+};
 use shi::hypothesis::hypothesize;
 use shi::ingest::{self, manifest::record_step};
 use shi::models::http::ModelHttp;
@@ -14,8 +17,9 @@ use shi::paths::CollectionPaths;
 use shi::search::{self, EventQuery};
 use shi::store::Store;
 
-/// Log filter used when `RUST_LOG` is not set.
-const DEFAULT_LOG_FILTER: &str = "info";
+/// Log filter used when `RUST_LOG` is not set: our info logs, but only
+/// warnings from lance, whose per-dataset info lines drown everything else.
+const DEFAULT_LOG_FILTER: &str = "info,lance=warn,lancedb=warn";
 /// Manifest step name of the index build.
 const INDEX_STEP: &str = "index";
 
@@ -31,6 +35,19 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Measure PROPOSED retrieval metrics on a ground-truth test set.
+    Eval {
+        #[arg(long)]
+        collection: String,
+        #[arg(long)]
+        test_set: PathBuf,
+        #[arg(long, default_value = "given")]
+        events: EventSource,
+        #[arg(long, default_value_t = DEFAULT_EVAL_TOLERANCE_MS, value_parser = clap::value_parser!(i64).range(0..))]
+        tolerance_ms: i64,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Run one multi-event search and print the ranked paths as JSON.
     Search {
         #[arg(long)]
@@ -110,6 +127,8 @@ async fn main() -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(DEFAULT_LOG_FILTER)),
         )
+        // Logs go to stderr so `shi search` / `hypothesis` JSON on stdout can be piped.
+        .with_writer(std::io::stderr)
         .init();
 
     let cli = Cli::parse();
@@ -117,6 +136,15 @@ async fn main() -> anyhow::Result<()> {
         Config::load(&cli.config).with_context(|| format!("loading {}", cli.config.display()))?;
 
     match cli.command {
+        Command::Eval {
+            collection,
+            test_set,
+            events,
+            tolerance_ms,
+            out,
+        } => {
+            run_eval(&config, &collection, &test_set, events, tolerance_ms, out).await?;
+        }
         Command::Config => println!("{config:#?}"),
         Command::Ingest { step } => run_ingest(&config, step).await?,
         Command::Search {
@@ -232,4 +260,82 @@ async fn build_indexes(config: &Config, paths: &CollectionPaths) -> anyhow::Resu
 /// Artifact layout of `collection` under the configured artifacts root.
 fn paths_for(config: &Config, collection: &str) -> CollectionPaths {
     CollectionPaths::new(config.collection_dir(collection))
+}
+
+/// Run sequential evaluation and persist a reproducible report.
+async fn run_eval(
+    config: &Config,
+    collection: &str,
+    test_set: &Path,
+    events: EventSource,
+    tolerance_ms: i64,
+    out: Option<PathBuf>,
+) -> anyhow::Result<()> {
+    let set = eval::load_test_set(test_set)?;
+    let store = Store::open(&paths_for(config, collection).lance_dir()).await?;
+    let queries = eval::run(
+        &store,
+        &ModelHttp::new(),
+        config,
+        &set,
+        events,
+        tolerance_ms,
+    )
+    .await;
+    let skipped = set
+        .cases
+        .iter()
+        .filter(|c| c.kind != eval::KIS_KIND)
+        .count();
+    let summary = eval::summarize(&queries, skipped, DEFAULT_EVAL_KS);
+    let mut search_config = config.search.clone();
+    search_config.decode.top_paths = search_config
+        .decode
+        .top_paths
+        .max(DEFAULT_EVAL_KS.iter().copied().max().unwrap_or(1));
+    let report = EvalReport {
+        schema: eval::REPORT_SCHEMA,
+        metric_status: "PROPOSED",
+        test_set: test_set.display().to_string(),
+        split: set.split,
+        source_sha256: set.source_sha256,
+        collection: collection.into(),
+        event_source: events.to_string(),
+        tolerance_ms,
+        ks: DEFAULT_EVAL_KS.to_vec(),
+        revision: eval::git_revision(),
+        search_config,
+        summary,
+        queries,
+    };
+    let out = out.unwrap_or_else(|| {
+        config
+            .collection_dir(collection)
+            .join(EVAL_DIR)
+            .join(format!(
+                "{}-{events}.json",
+                test_set.file_stem().unwrap_or_default().to_string_lossy()
+            ))
+    });
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&out, serde_json::to_vec_pretty(&report)?)?;
+    let summary = &report.summary;
+    println!(
+        "evaluated {}/{} KIS ({} failed, {} skipped)",
+        summary.evaluated,
+        summary.evaluated + summary.failed,
+        summary.failed,
+        summary.skipped_non_kis
+    );
+    println!("k   video_recall  timestamp_hits");
+    for row in &summary.at_k {
+        println!(
+            "{:<3} {}/{}           {}/{}",
+            row.k, row.video_recall, summary.evaluated, row.timestamp_hits, summary.evaluated
+        );
+    }
+    println!("{}", out.display());
+    Ok(())
 }
