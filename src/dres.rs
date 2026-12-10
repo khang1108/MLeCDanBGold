@@ -11,10 +11,13 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use regex::Regex;
-use reqwest::StatusCode;
+use reqwest::{Method, StatusCode, Url};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex;
 
 use crate::search::SearchPath;
 
@@ -86,8 +89,7 @@ impl Credential {
         }
     }
 
-    // Consumed by the `Dres` login call (plan 4a Task 2); remove the allow then.
-    #[allow(dead_code)]
+    /// Password used by the DRES login request.
     pub(crate) fn password(&self) -> &str {
         &self.password
     }
@@ -242,8 +244,6 @@ pub fn redact(text: &str) -> String {
 }
 
 /// `POST /login` response; only the token is kept.
-// Consumed by the `Dres` login call (plan 4a Task 2); remove the allow then.
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LoginResponse {
@@ -558,6 +558,318 @@ pub fn result_log(
     }
 }
 
+/// URL schemes DRES may be reached over.
+const ALLOWED_SCHEMES: &[&str] = &["http", "https"];
+/// Query parameter carrying the session token.
+const SESSION_PARAM: &str = "session";
+/// Path segments of the API prefix.
+const API_SEGMENTS: &[&str] = &["api", "v2"];
+
+/// DRES client shared by every operator: one HTTP client, one session token per `user_id`.
+pub struct Dres {
+    http: reqwest::Client,
+    base: Url,
+    cfg: DresConfig,
+    credentials: HashMap<String, Credential>,
+    /// `user_id → session token`. Held across a login so two connects cannot race;
+    /// logins are rare, so serializing them is fine.
+    sessions: Mutex<HashMap<String, String>>,
+}
+
+impl Dres {
+    /// Validate settings and build the client (no network).
+    pub fn new(
+        cfg: DresConfig,
+        credentials: HashMap<String, Credential>,
+    ) -> Result<Self, DresError> {
+        const BAD_URL: &str = "dres.base_url must be an http(s) URL without embedded credentials";
+        let base = Url::parse(&normalize_base_url(&cfg.base_url))
+            .map_err(|_| DresError::Config(BAD_URL))?;
+        if !ALLOWED_SCHEMES.contains(&base.scheme())
+            || base.host_str().is_none()
+            || !base.username().is_empty()
+            || base.password().is_some()
+        {
+            return Err(DresError::Config(BAD_URL));
+        }
+        if cfg.timeout_ms == 0 {
+            return Err(DresError::Config("dres.timeout_ms must be positive"));
+        }
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_millis(cfg.timeout_ms))
+            .build()
+            .map_err(|_| DresError::Config("cannot build the DRES HTTP client"))?;
+        Ok(Self {
+            http,
+            base,
+            cfg,
+            credentials,
+            sessions: Mutex::new(HashMap::new()),
+        })
+    }
+
+    /// [`Dres::new`] with credentials from [`DRES_USERS_ENV`].
+    pub fn from_env(cfg: DresConfig) -> Result<Self, DresError> {
+        let raw = std::env::var(DRES_USERS_ENV)
+            .map_err(|_| DresError::Config("SHI_DRES_USERS_JSON is not set"))?;
+        Self::new(cfg, parse_credentials(&raw)?)
+    }
+
+    /// Prefix stripped from `video_id` for `mediaItemName`.
+    pub fn media_prefix(&self) -> &str {
+        &self.cfg.media_id_prefix_to_strip
+    }
+
+    /// Log in `user_id` unless a session is already cached.
+    pub async fn connect(&self, user_id: &str) -> Result<(), DresError> {
+        let mut sessions = self.sessions.lock().await;
+        if !sessions.contains_key(user_id) {
+            let token = self.login(user_id).await?;
+            sessions.insert(user_id.to_string(), token);
+        }
+        Ok(())
+    }
+
+    /// Whether a session token is cached for `user_id`.
+    pub async fn is_connected(&self, user_id: &str) -> bool {
+        self.sessions.lock().await.contains_key(user_id)
+    }
+
+    /// Forget `user_id`'s session (DRES is not told; tokens expire server-side).
+    pub async fn disconnect(&self, user_id: &str) {
+        self.sessions.lock().await.remove(user_id);
+    }
+
+    /// Evaluations visible to `user_id` (retried once after re-login on 401).
+    pub async fn evaluations(&self, user_id: &str) -> Result<Vec<Evaluation>, DresError> {
+        let session = self.session(user_id).await?;
+        match self
+            .get_json(
+                Operation::ListEvaluations,
+                &["client", "evaluation", "list"],
+                &session,
+            )
+            .await
+        {
+            Err(DresError::Unauthorized { .. }) => {
+                let fresh = self.relogin(user_id, &session).await?;
+                self.get_json(
+                    Operation::ListEvaluations,
+                    &["client", "evaluation", "list"],
+                    &fresh,
+                )
+                .await
+            }
+            other => other,
+        }
+    }
+
+    /// Configured evaluation, else the single ACTIVE one.
+    pub async fn resolve_evaluation(&self, user_id: &str) -> Result<String, DresError> {
+        if let Some(id) = &self.cfg.evaluation_id {
+            return Ok(id.clone());
+        }
+        select_active(&self.evaluations(user_id).await?)
+    }
+
+    /// Current task of `evaluation_id` (retried once after re-login on 401).
+    pub async fn current_task(
+        &self,
+        user_id: &str,
+        evaluation_id: &str,
+    ) -> Result<TaskTemplate, DresError> {
+        let segments = ["client", "evaluation", "currentTask", evaluation_id];
+        let session = self.session(user_id).await?;
+        match self
+            .get_json(Operation::CurrentTask, &segments, &session)
+            .await
+        {
+            Err(DresError::Unauthorized { .. }) => {
+                let fresh = self.relogin(user_id, &session).await?;
+                self.get_json(Operation::CurrentTask, &segments, &fresh)
+                    .await
+            }
+            other => other,
+        }
+    }
+
+    /// Send one submission exactly once. A 401 drops the cached session.
+    pub async fn submit(
+        &self,
+        user_id: &str,
+        evaluation_id: &str,
+        submission: &Submission,
+    ) -> Result<Verdict, DresError> {
+        let session = self.session(user_id).await?;
+        let url = self.url(&["submit", evaluation_id], Some(&session))?;
+        let result = self
+            .send(
+                Operation::Submit,
+                Method::POST,
+                url,
+                Some(submission),
+                &[&session],
+                &[StatusCode::OK, StatusCode::ACCEPTED],
+            )
+            .await
+            .and_then(|body| parse_submission_status(&body));
+        if matches!(result, Err(DresError::Unauthorized { .. })) {
+            self.drop_if_current(user_id, &session).await;
+        }
+        result
+    }
+
+    /// Post one result log (best effort; callers ignore failures).
+    pub async fn log_results(
+        &self,
+        user_id: &str,
+        evaluation_id: &str,
+        log: &ResultLog,
+    ) -> Result<(), DresError> {
+        let session = self.session(user_id).await?;
+        let url = self.url(&["log", "result", evaluation_id], Some(&session))?;
+        let body = self
+            .send(
+                Operation::LogResult,
+                Method::POST,
+                url,
+                Some(log),
+                &[&session],
+                &[StatusCode::OK, StatusCode::ACCEPTED],
+            )
+            .await?;
+        parse_status(Operation::LogResult, &body)
+    }
+
+    /// `base/api/v2/<segments…>[?session=…]`, each segment percent-encoded.
+    pub(crate) fn url(&self, segments: &[&str], session: Option<&str>) -> Result<Url, DresError> {
+        let mut url = self.base.clone();
+        url.path_segments_mut()
+            .map_err(|_| DresError::Config("dres.base_url cannot carry a path"))?
+            .pop_if_empty()
+            .extend(API_SEGMENTS)
+            .extend(segments);
+        if let Some(token) = session {
+            url.query_pairs_mut().append_pair(SESSION_PARAM, token);
+        }
+        Ok(url)
+    }
+
+    async fn session(&self, user_id: &str) -> Result<String, DresError> {
+        self.sessions
+            .lock()
+            .await
+            .get(user_id)
+            .cloned()
+            .ok_or_else(|| DresError::NotConnected(user_id.to_string()))
+    }
+
+    async fn login(&self, user_id: &str) -> Result<String, DresError> {
+        let credential = self
+            .credentials
+            .get(user_id)
+            .ok_or_else(|| DresError::UnknownUser(user_id.to_string()))?;
+        let body = serde_json::json!({ "username": credential.username, "password": credential.password() });
+        let url = self.url(&["login"], None)?;
+        let bytes = self
+            .send(
+                Operation::Login,
+                Method::POST,
+                url,
+                Some(&body),
+                &[credential.password()],
+                &[StatusCode::OK],
+            )
+            .await?;
+        let login: LoginResponse =
+            serde_json::from_slice(&bytes).map_err(|_| DresError::Unavailable {
+                operation: Operation::Login,
+                detail: "DRES login returned an invalid response".into(),
+            })?;
+        Ok(login.session_id)
+    }
+
+    /// Replace `stale` with a fresh token unless another request already did.
+    async fn relogin(&self, user_id: &str, stale: &str) -> Result<String, DresError> {
+        let mut sessions = self.sessions.lock().await;
+        if let Some(current) = sessions.get(user_id).filter(|t| t.as_str() != stale) {
+            return Ok(current.clone());
+        }
+        let token = self.login(user_id).await?;
+        sessions.insert(user_id.to_string(), token.clone());
+        Ok(token)
+    }
+
+    async fn drop_if_current(&self, user_id: &str, stale: &str) {
+        let mut sessions = self.sessions.lock().await;
+        if sessions.get(user_id).map(String::as_str) == Some(stale) {
+            sessions.remove(user_id);
+        }
+    }
+
+    async fn get_json<T: DeserializeOwned>(
+        &self,
+        operation: Operation,
+        segments: &[&str],
+        session: &str,
+    ) -> Result<T, DresError> {
+        let url = self.url(segments, Some(session))?;
+        let body = self
+            .send::<()>(
+                operation,
+                Method::GET,
+                url,
+                None,
+                &[session],
+                &[StatusCode::OK],
+            )
+            .await?;
+        serde_json::from_slice(&body).map_err(|_| DresError::Unavailable {
+            operation,
+            detail: "DRES returned an invalid response".into(),
+        })
+    }
+
+    /// One request. Transport errors are reduced to fixed text because
+    /// `reqwest::Error` prints the URL, which carries the session token.
+    async fn send<B: Serialize + ?Sized>(
+        &self,
+        operation: Operation,
+        method: Method,
+        url: Url,
+        body: Option<&B>,
+        secrets: &[&str],
+        accepted: &[StatusCode],
+    ) -> Result<Vec<u8>, DresError> {
+        let mut request = self.http.request(method, url);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = request.send().await.map_err(|e| DresError::Unavailable {
+            operation,
+            detail: if e.is_timeout() {
+                "timed out".into()
+            } else {
+                "network error".into()
+            },
+        })?;
+        let status = response.status();
+        let bytes = response.bytes().await.map_err(|_| DresError::Unavailable {
+            operation,
+            detail: "response body could not be read".into(),
+        })?;
+        if accepted.contains(&status) {
+            Ok(bytes.to_vec())
+        } else {
+            Err(classify(
+                operation,
+                status,
+                safe_detail(status, &bytes, secrets),
+            ))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -835,5 +1147,92 @@ mod tests {
             log["events"][0],
             json!({"timestamp": 99, "category": "TEXT", "type": "SEARCH", "value": "a cat | a dog"})
         );
+    }
+    /// Port nothing listens on; tests below must fail before any request.
+    const UNREACHABLE_URL: &str = "http://127.0.0.1:9";
+
+    fn config(base_url: &str) -> DresConfig {
+        DresConfig {
+            base_url: base_url.into(),
+            timeout_ms: DEFAULT_DRES_TIMEOUT_MS,
+            evaluation_id: None,
+            media_id_prefix_to_strip: String::new(),
+        }
+    }
+
+    fn client() -> Dres {
+        let creds = HashMap::from([("op-1".to_string(), Credential::new("alice", SECRET))]);
+        Dres::new(config(UNREACHABLE_URL), creds).unwrap()
+    }
+
+    #[test]
+    fn rejects_unsafe_base_urls_and_zero_timeout() {
+        for url in ["ftp://dres.org", "not a url", "https://user:pw@dres.org"] {
+            assert!(matches!(
+                Dres::new(config(url), HashMap::new()),
+                Err(DresError::Config(_))
+            ));
+        }
+        let mut zero = config(UNREACHABLE_URL);
+        zero.timeout_ms = 0;
+        assert!(matches!(
+            Dres::new(zero, HashMap::new()),
+            Err(DresError::Config(_))
+        ));
+    }
+
+    #[test]
+    fn urls_escape_segments_and_carry_session() {
+        let dres = Dres::new(config("https://dres.org/api/v2/"), HashMap::new()).unwrap();
+        let url = dres.url(&["submit", "eval/1"], Some("tok")).unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://dres.org/api/v2/submit/eval%2F1?session=tok"
+        );
+        let prefixed = Dres::new(config("https://host/dres"), HashMap::new()).unwrap();
+        assert_eq!(
+            prefixed.url(&["login"], None).unwrap().as_str(),
+            "https://host/dres/api/v2/login"
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_and_disconnected_users_fail_without_network() {
+        let dres = client();
+        assert_eq!(
+            dres.connect("nobody").await,
+            Err(DresError::UnknownUser("nobody".into()))
+        );
+        assert!(!dres.is_connected("op-1").await);
+        assert_eq!(
+            dres.evaluations("op-1").await,
+            Err(DresError::NotConnected("op-1".into()))
+        );
+        let submission = kis_submission("t", temporal_answer("v", 0, "").unwrap());
+        assert_eq!(
+            dres.submit("op-1", "e", &submission).await,
+            Err(DresError::NotConnected("op-1".into()))
+        );
+    }
+
+    #[tokio::test]
+    async fn configured_evaluation_skips_listing() {
+        let mut cfg = config(UNREACHABLE_URL);
+        cfg.evaluation_id = Some("eval-9".into());
+        let dres = Dres::new(cfg, HashMap::new()).unwrap();
+        assert_eq!(dres.resolve_evaluation("anyone").await.unwrap(), "eval-9");
+    }
+
+    #[tokio::test]
+    async fn unreachable_server_is_unavailable_and_secret_free() {
+        let err = client().connect("op-1").await.unwrap_err();
+        assert!(matches!(
+            err,
+            DresError::Unavailable {
+                operation: Operation::Login,
+                ..
+            }
+        ));
+        assert!(!err.to_string().contains(SECRET));
     }
 }

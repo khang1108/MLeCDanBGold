@@ -121,3 +121,19 @@ async fn hypothesis_against_live_llm() {
         assert_eq!(span, event.text, "offsets must point at the event text");
     }
 }
+
+/// Operator id (a key of SHI_DRES_USERS_JSON) used by the live DRES test.
+const DRES_USER_ENV: &str = "SHI_E2E_DRES_USER";
+
+#[tokio::test]
+#[ignore]
+async fn dres_login_and_list_evaluations() {
+    let config_path =
+        std::env::var(CONFIG_ENV).expect("set SHI_E2E_CONFIG to a shi.toml with [dres]");
+    let config = Config::load(std::path::Path::new(&config_path)).unwrap();
+    let user = std::env::var(DRES_USER_ENV).expect("set SHI_E2E_DRES_USER");
+    let dres = shi::dres::Dres::from_env(config.dres.expect("[dres] is required")).unwrap();
+    dres.connect(&user).await.unwrap();
+    let evaluations = dres.evaluations(&user).await.unwrap();
+    println!("{evaluations:#?}");
+}
