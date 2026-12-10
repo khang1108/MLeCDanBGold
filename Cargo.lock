@@ -5053,6 +5053,7 @@ dependencies = [
  "dotenvy",
  "futures",
  "lancedb",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",

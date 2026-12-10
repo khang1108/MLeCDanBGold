@@ -101,6 +101,9 @@ pub struct Config {
     /// Query Hypothesis tunables (`[hypothesis]`), all optional.
     #[serde(default)]
     pub hypothesis: crate::hypothesis::HypothesisConfig,
+    /// DRES submission settings (`[dres]`); `None` disables DRES routes.
+    #[serde(default)]
+    pub dres: Option<crate::dres::DresConfig>,
 }
 
 fn default_artifacts_root() -> PathBuf {
@@ -233,5 +236,15 @@ api_key_env = "SHI_ASR_KEY"
             config.hypothesis.max_tokens,
             crate::hypothesis::decompose::DEFAULT_HYPOTHESIS_MAX_TOKENS
         );
+    }
+
+    #[test]
+    fn dres_section_is_optional_with_default_timeout() {
+        assert!(Config::from_toml(MINIMAL).unwrap().dres.is_none());
+        let text = format!("{MINIMAL}\n[dres]\nbase_url = \"https://dres.example\"\n");
+        let dres = Config::from_toml(&text).unwrap().dres.unwrap();
+        assert_eq!(dres.timeout_ms, crate::dres::DEFAULT_DRES_TIMEOUT_MS);
+        assert_eq!(dres.evaluation_id, None);
+        assert_eq!(dres.media_id_prefix_to_strip, "");
     }
 }
