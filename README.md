@@ -80,6 +80,36 @@ shows DRES's current task. Every submission is sent exactly once. If DRES does
 not answer, the result is reported as *unknown* and is never retried
 automatically.
 
+### Measuring retrieval
+
+`shi eval` runs every KIS case of a ground-truth query set through the same
+search the server uses. The query set uses the `hcmai-query-test-set-v2`
+format. Only each case's `video_id` and `time_windows_ms` are read.
+
+```bash
+cargo run --release -- eval --collection demo --test-set queries.json --events given
+```
+
+`--events` chooses what is searched:
+
+- `given` searches the case's pre-split events, as an operator would edit
+  them.
+- `hypothesis` searches the LLM's split of the raw query.
+- `whole` searches the raw query as one event, which is the baseline.
+
+The command prints video recall and timestamp hits at k = 1, 5, 10 and 20. It
+writes a full report to `artifacts/<collection>/eval/`. The report records the
+git revision, the search config and each query's ranks. A query whose model
+call fails is listed as failed and left out of the counts, rather than counted
+as a miss.
+
+The metric definitions are proposals, labeled PROPOSED in the report:
+
+- **Video recall@k:** a ground-truth video is among the first k distinct videos
+  in the results.
+- **Timestamp hit@k:** one of the first k paths is on a ground-truth video, and
+  at least one of that path's timestamps falls inside a ground-truth window.
+
 ## Running the tests
 
 ```bash
@@ -128,6 +158,7 @@ src/
   trail/        EventTrail constraints and alternatives
   hypothesis/   LLM decomposition and grounding of events in the query text
   dres.rs       DRES v2 client: sessions, current task, submission
+  eval.rs       `shi eval`: recall and timestamp hits on a ground-truth query set
   api/          thin axum routes over the modules above
 frontend/       React UI: query editor, results grid, video inspector, EventTrail, submission
 docs/specs/     design spec (HTTP API contract in §6)
@@ -166,8 +197,11 @@ Start reading at `search.rs` for retrieval and at `api/mod.rs` for the server.
 
 ### Known gaps
 
-- There is no evaluation command yet. Recall and hit-rate measurement
-  (`shi eval`) is the next step.
+- `shi eval` has only been run on a toy collection with stand-in model
+  servers. There is no Rust baseline on the real VBS collection yet.
+  `docs/specs/baseline.json` still holds only the paper's numbers from the
+  Python system.
+- An operator's EventTrail steering is not simulated by `shi eval`.
 - Search has not been measured on collections large enough to use the
   approximate vector index (above 100,000 rows). Below that size it scans
   exactly.

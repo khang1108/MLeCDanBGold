@@ -490,7 +490,7 @@ coexist.
 | 2 | `score/`, `decode/` — golden fixtures generated first, then ported. `shi search` runs the whole retrieval from the CLI. | — (`src/hcmai/retrieval/` and `src/hcmai/temporal/` move to step 4: `event_trail`, `kis`, orchestration and `llm/` import them, and step 3's fixtures need them) |
 | 3 | `trail/`, `hypothesis/`, `snapshot.rs` — fixtures first. | — (`src/hcmai/event_trail/` and `src/hcmai/kis/` move to step 4: the Python `api/` and `orchestration/` import them until the Rust API replaces them) |
 | 4 (done 2026-12-10) | 4a: `api/`, `dres.rs` (plan 4a). 4b: frontend pruned to the KIS flow on the new API (plan 4b); Python deleted. | `src/hcmai/event_trail/`, `src/hcmai/kis/`, `src/hcmai/retrieval/`, `src/hcmai/temporal/`, rest of `src/hcmai/`, `llm/`, `configs/`, `pyproject.toml`, `uv.lock`, `pyrightconfig.json` |
-| 5 | `shi eval`: video recall@k and frame/timestamp hit rate on a query set with ground truth. | — |
+| 5 (done 2026-12-10) | `shi eval`: video recall@k and timestamp hit@k on a query set with ground truth (plan 5; metric definitions PROPOSED there). | — |
 
 Phase 2 (optimization toward winning) starts only after step 5.
 
