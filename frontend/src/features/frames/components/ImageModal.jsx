@@ -3,12 +3,11 @@ import FrameMetadata from "./FrameMetadata";
 import VideoTimeline from "./VideoTimeline";
 import EventTrailPanel from "../../event-trail/components/EventTrailPanel";
 import EventRail from "../../event-trail/components/EventRail";
-import { resolveFrameAtTimestamp } from "../../../api/frames";
 import {
   displayVideoId,
   getStreamVideoUrl,
 } from "../videoSource";
-import { keyframeUrl } from "../../../api/keyframes";
+import { frameUrl, listVideoFrames, nearestFrame } from "../../../api/media";
 
 // The player page endpoint returns HTML, so the inspector uses the raw MP4
 // stream and seeks native media time to the selected canonical timestamp.
@@ -24,6 +23,7 @@ const ImageModal = ({
 }) => {
   const modalCardRef = React.useRef(null);
   const videoRef = React.useRef(null);
+  const [frames, setFrames] = useState([]);
   const [videoError, setVideoError] = useState(null);
   const [videoDuration, setVideoDuration] = useState(0);
   const targetTime = useMemo(
@@ -49,6 +49,17 @@ const ImageModal = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const viewerColumnRef = useRef(null);
   const videoLabel = displayVideoId(frame.video_id);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setFrames([]);
+    if (frame.video_id) {
+      listVideoFrames(frame.video_id, { signal: controller.signal })
+        .then((timeline) => { if (!controller.signal.aborted) setFrames(timeline); })
+        .catch(() => { if (!controller.signal.aborted) setFrames([]); });
+    }
+    return () => controller.abort();
+  }, [frame.video_id]);
 
   const toggleTheater = useCallback(() => {
     setIsTheaterMode((prev) => !prev);
@@ -183,20 +194,10 @@ const ImageModal = ({
     const video = videoRef.current;
     const currentTime = video?.currentTime ?? playbackTime ?? 0;
     const timestampMs = Math.max(0, Math.round(currentTime * 1000));
-    const videoId = frame.video_id;
-    try {
-      const resolved = await resolveFrameAtTimestamp({ videoId, timestampMs });
-      if (resolved?.frame_id && resolved?.video_id === videoId) {
-        await eventTrail.act({
-          type: 'use_frame',
-          event_id: eventId,
-          frame_id: resolved.frame_id,
-        });
-      }
-    } catch (err) {
-      console.error('Failed to resolve canonical frame for Use:', err);
-    }
-  }, [eventTrail, frame.video_id, playbackTime]);
+    const resolved = nearestFrame(frames, timestampMs);
+    if (!resolved) return;
+    await eventTrail.act({ type: 'use_frame', event_id: eventId, frame_id: resolved.frame_id });
+  }, [eventTrail, frames, playbackTime]);
 
   const handleClearAnchor = useCallback(async (eventId) => {
     if (!eventId || !eventTrail?.act) return;
@@ -574,7 +575,7 @@ const ImageModal = ({
                     </div>
                   )}
                   <VideoTimeline
-                    videoId={frame.video_id}
+                    frames={frames}
                     videoRef={videoRef}
                     currentTime={playbackTime}
                     duration={videoDuration}
@@ -588,10 +589,10 @@ const ImageModal = ({
                     fitMode={fitMode}
                   />
                 </div>
-              ) : videoError && (activeFrameId || frame.frame_id) ? (
+              ) : videoError && frameUrl(activeFrameId || frame.frame_id) ? (
                 <div className="modal-fallback-viewer" onDoubleClick={toggleTheater}>
                   <img
-                    src={keyframeUrl(activeFrameId || frame.frame_id)}
+                    src={frameUrl(activeFrameId || frame.frame_id)}
                     alt={`Frame ${activeFrameId || frame.frame_id}`}
                     className={`modal-viewer-fallback-image fit-${fitMode}`}
                   />
@@ -673,6 +674,7 @@ const ImageModal = ({
               )}
               {eventTrail?.state ? (
                 <div className="inspector-content">
+                  {frames.length === 0 && <p role="status">No keyframe near this time</p>}
                   <EventTrailPanel
                     events={effectiveTrailEvents}
                     state={eventTrail.state}
@@ -689,7 +691,7 @@ const ImageModal = ({
                     onFocusEvent={eventTrail.focusEvent}
                     onPreviewAlternative={eventTrail.previewAlternative}
                     onClearPreview={eventTrail.clearPreview}
-                    onUse={handleUse}
+                    onUse={frames.length ? handleUse : undefined}
                     onKeep={eventTrail.keep}
                     onRejectMode={eventTrail.rejectMode}
                     onUseAlternative={eventTrail.useAlternative}

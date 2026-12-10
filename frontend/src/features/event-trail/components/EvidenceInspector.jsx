@@ -1,5 +1,5 @@
 import React from 'react';
-import { keyframeUrl } from '../../../api/keyframes';
+import { frameUrl } from '../../../api/media';
 
 const formatSeconds = (timestampMs) => {
   if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) return '—';
@@ -33,7 +33,7 @@ const EvidenceInspector = ({
     );
   }
 
-  const previewUrl = candidate?.frame_id ? keyframeUrl(candidate.frame_id) : null;
+  const previewUrl = candidate?.frame_id ? frameUrl(candidate.frame_id) : null;
 
   return (
     <div className="event-trail-inspector">
@@ -63,7 +63,7 @@ const EvidenceInspector = ({
           <div className="event-trail-inspector-details">
             <div className="event-trail-meta-row">
               <span className="meta-label">Frame:</span>
-              <span className="meta-value">#{candidate.frame_idx}</span>
+              <span className="meta-value">{candidate.frame_id}</span>
             </div>
             <div className="event-trail-meta-row">
               <span className="meta-label">Timestamp:</span>
@@ -159,7 +159,7 @@ const EvidenceInspector = ({
         <button
           type="button"
           className="btn-secondary event-trail-action-btn use-btn"
-          disabled={isExhausted || pending}
+          disabled={isExhausted || pending || !onUse}
           onClick={() => onUse?.(selectedEventId)}
           title="Use current player time as canonical frame for this event"
         >

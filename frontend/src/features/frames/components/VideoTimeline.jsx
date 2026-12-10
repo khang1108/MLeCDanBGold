@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { keyframeUrl } from "../../../api/keyframes";
-import { getRaw1FpsFrameId } from "../videoSource";
+import { frameUrl, nearestFrame } from "../../../api/media";
+
+const MILLISECONDS_PER_SECOND = 1000;
 
 const clamp = (value, minimum, maximum) => Math.min(Math.max(value, minimum), maximum);
 
@@ -17,7 +18,7 @@ export const formatVideoTime = (seconds) => {
 };
 
 const VideoTimeline = ({
-  videoId,
+  frames = [],
   videoRef,
   currentTime,
   duration,
@@ -33,7 +34,6 @@ const VideoTimeline = ({
   fitMode = 'contain',
 }) => {
   const timelineRef = useRef(null);
-  const previewUrlCache = useRef(new Map());
   const [hoverPreview, setHoverPreview] = useState(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -115,19 +115,10 @@ const VideoTimeline = ({
 
     const percent = clamp((event.clientX - bounds.left) / bounds.width, 0, 1);
     const time = percent * safeDuration;
-    const lastFrameSecond = Math.max(Math.ceil(safeDuration) - 1, 0);
-    const second = clamp(Math.floor(time), 0, lastFrameSecond);
-    const frameId = getRaw1FpsFrameId(videoId, second * 1000);
-    if (!frameId) return null;
-
-    let url = previewUrlCache.current.get(second);
-    if (!url) {
-      url = keyframeUrl(frameId);
-      previewUrlCache.current.set(second, url);
-    }
-
-    return { percent: percent * 100, second, time, url };
-  }, [safeDuration, videoId]);
+    const url = frameUrl(nearestFrame(frames, time * MILLISECONDS_PER_SECOND)?.frame_id);
+    if (!url) return null;
+    return { percent: percent * 100, time, url };
+  }, [safeDuration, frames]);
 
   const handleTimelineHover = useCallback((event) => {
     const nextPreview = previewForEvent(event);

@@ -7,7 +7,7 @@ const mockAlternatives = [
   {
     alternative_id: 'alt_current',
     event_id: 'E1',
-    representative_frame_id: 'f_curr',
+    representative_frame_id: 'v/10000',
     representative_frame_idx: 100,
     representative_timestamp_ms: 10000,
     is_current: true,
@@ -17,7 +17,7 @@ const mockAlternatives = [
   {
     alternative_id: 'alt_later',
     event_id: 'E1',
-    representative_frame_id: 'f_later',
+    representative_frame_id: 'v/70000',
     representative_frame_idx: 700,
     representative_timestamp_ms: 70000,
     is_current: false,
@@ -63,8 +63,8 @@ describe('HypothesisAlternatives', () => {
 
     expect(screen.getByText('Current')).toBeInTheDocument();
     expect(screen.getByText('Previewing')).toBeInTheDocument();
-    expect(screen.getByText('#100')).toBeInTheDocument();
-    expect(screen.getByText('#700')).toBeInTheDocument();
+    expect(screen.getByText('v/10000')).toBeInTheDocument();
+    expect(screen.getByText('v/70000')).toBeInTheDocument();
   });
 
   test('displays clear message when alternatives is empty and not exhausted', () => {

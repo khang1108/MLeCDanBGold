@@ -1,5 +1,5 @@
 import React from 'react';
-import { keyframeUrl } from '../../../api/keyframes';
+import { frameUrl } from '../../../api/media';
 
 const formatSeconds = (timestampMs) => {
   if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) return '—';
@@ -36,7 +36,7 @@ const EventRail = ({
           const isDirect = transition?.direct_changed_event_ids?.includes(event.id);
           const isIndirect = transition?.indirect_changed_event_ids?.includes(event.id);
           const rejectedCount = rejectedCounts?.[event.id] || 0;
-          const previewUrl = candidate?.frame_id ? keyframeUrl(candidate.frame_id) : null;
+          const previewUrl = candidate?.frame_id ? frameUrl(candidate.frame_id) : null;
 
           return (
             <React.Fragment key={event.id}>
@@ -87,7 +87,7 @@ const EventRail = ({
                       {candidate && (
                         <div className="event-trail-candidate-meta">
                           <span className="event-trail-coord">
-                            #{candidate.frame_idx} · {formatSeconds(candidate.timestamp_ms)}
+                            {formatSeconds(candidate.timestamp_ms)}
                           </span>
                         </div>
                       )}
@@ -136,7 +136,7 @@ const EventRail = ({
                         </div>
                         <div className="event-trail-candidate-meta">
                           <span className="event-trail-coord">
-                            #{candidate.frame_idx} · {formatSeconds(candidate.timestamp_ms)}
+                            {formatSeconds(candidate.timestamp_ms)}
                           </span>
                         </div>
                       </div>

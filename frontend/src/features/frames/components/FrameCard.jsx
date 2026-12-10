@@ -1,5 +1,5 @@
 import React from "react";
-import { keyframeUrl } from "../../../api/keyframes";
+import { frameUrl } from "../../../api/media";
 import { displayVideoId } from "../videoSource";
 
 // Compact result card; clicking opens the inspector while controls stop propagation.
@@ -28,7 +28,7 @@ const FrameCard = ({
     className,
     annotation && annotation !== 'unvisited' ? `trail-${annotation}` : '',
   ].filter(Boolean).join(' ');
-  const previewUrl = frameId ? keyframeUrl(frameId) : null;
+  const previewUrl = frameId ? frameUrl(frameId) : null;
   const hasTimestamp = Number.isFinite(displayFrame.timestamp_ms);
   const canSubmitFrame = typeof onOpenSubmission === 'function'
     && typeof frame.video_id === 'string'

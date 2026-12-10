@@ -1,24 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { resolveFrameAtTimestamp } from '../../../api/frames';
+import React, { useState } from 'react';
 
 /**
- * Form to resolve and open a video moment directly in the viewer popup modal.
+ * Form to open a video moment directly in the viewer popup modal.
  */
 export const ManualVideoOpener = ({ onOpenFrame }) => {
   const [videoId, setVideoId] = useState('');
   const [timestampText, setTimestampText] = useState('');
   const [videoError, setVideoError] = useState(null);
-  const [isOpeningVideo, setIsOpeningVideo] = useState(false);
-  const viewerRequestRef = useRef(null);
-
-  useEffect(() => () => {
-    viewerRequestRef.current?.abort();
-    viewerRequestRef.current = null;
-  }, []);
-
-  const handleManualVideoSubmit = async (event) => {
+  const handleManualVideoSubmit = (event) => {
     event.preventDefault();
-    if (isOpeningVideo) return;
 
     const trimmedVideoId = videoId.trim();
     const timestamp = Number(timestampText.trim());
@@ -31,33 +21,10 @@ export const ManualVideoOpener = ({ onOpenFrame }) => {
       return;
     }
     setVideoError(null);
-    viewerRequestRef.current?.abort();
-    const controller = new AbortController();
-    viewerRequestRef.current = controller;
-    setIsOpeningVideo(true);
-
-    try {
-      const frame = await resolveFrameAtTimestamp({
-        videoId: trimmedVideoId,
-        timestampMs: timestamp,
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      const requestedTimestampMs = frame.requested_timestamp_ms ?? timestamp;
-      onOpenFrame?.({
-        frame,
-        initialTimestampMs: requestedTimestampMs,
-      });
-    } catch (error) {
-      if (error.name !== 'AbortError') {
-        setVideoError(error.message || 'Could not resolve canonical frame metadata.');
-      }
-    } finally {
-      if (viewerRequestRef.current === controller) {
-        viewerRequestRef.current = null;
-        setIsOpeningVideo(false);
-      }
-    }
+    onOpenFrame?.({
+      frame: { video_id: trimmedVideoId, timestamp_ms: timestamp, frame_id: `${trimmedVideoId}/${timestamp}` },
+      initialTimestampMs: timestamp,
+    });
   };
 
   return (
@@ -102,9 +69,8 @@ export const ManualVideoOpener = ({ onOpenFrame }) => {
         <button
           type="submit"
           className="btn-primary toolbox-video-submit-btn"
-          disabled={isOpeningVideo}
         >
-          {isOpeningVideo ? 'Opening…' : 'Open in viewer'}
+          Open in viewer
         </button>
       </form>
     </div>

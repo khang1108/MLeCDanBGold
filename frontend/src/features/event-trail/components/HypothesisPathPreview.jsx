@@ -106,7 +106,7 @@ const HypothesisPathPreview = ({
                 {statusTag}
               </div>
               <div className="preview-item-coords">
-                <span className="frame-num">#{cand.frame_idx}</span>
+                <span className="frame-num">{cand.frame_id}</span>
                 <span className="time-val">
                   {currentCand && isChanged && !isFocused
                     ? `${formatSeconds(currentCand.timestamp_ms)} → `

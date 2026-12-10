@@ -47,7 +47,6 @@ const FramesBox = ({
       const firstCandidate = activePath?.[0];
       const targetFrameId = firstCandidate?.frame_id || (Array.isArray(resultItem.frame_ids) && resultItem.frame_ids[0]) || resultItem.frame_id;
       const targetTimestamp = firstCandidate?.timestamp_ms ?? (Array.isArray(resultItem.timestamps_ms) && resultItem.timestamps_ms[0]) ?? resultItem.timestamp_ms;
-      const targetFrameIdx = firstCandidate?.frame_idx ?? resultItem.frame_idx;
       const eventItem = events?.[0];
       const eventText = typeof eventItem === 'string'
         ? eventItem
@@ -57,7 +56,6 @@ const FramesBox = ({
         ...resultItem,
         frame_id: targetFrameId,
         timestamp_ms: targetTimestamp,
-        frame_idx: targetFrameIdx,
         event_index: 0,
         eventIndex: 0,
         event_label: 'E1',
@@ -234,14 +232,12 @@ const FramesBox = ({
                           ? eventItem
                           : (eventItem?.text || eventItem?.canonical_text || null);
                           
-                        const trailCandidate = activePath?.[eventIndex];
                         const eventFrame = {
                           ...resultItem,
                           frame_id: fId,
                           frame_ids: frameIds,
                           timestamps_ms: timestampsMs,
                           timestamp_ms: timestampMs,
-                          frame_idx: trailCandidate?.frame_idx ?? resultItem.frame_idx,
                           event_index: eventIndex,
                           eventIndex,
                           event_label: eventLabel,
@@ -251,7 +247,7 @@ const FramesBox = ({
                         };
                         return (
                           <FrameCard
-                            key={`${fId}-${eventIndex}-${activeTrailSession?.trail_revision || 0}`}
+                            key={fId}
                             frame={eventFrame}
                             eventLabel={hasMultipleEvents ? eventLabel : null}
                             events={events}

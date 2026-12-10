@@ -1,14 +1,21 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ImageModal from './ImageModal';
-import { resolveFrameAtTimestamp } from '../../../api/frames';
-
-jest.mock('../../../api/frames', () => ({
-  resolveFrameAtTimestamp: jest.fn(),
+import { listVideoFrames } from '../../../api/media';
+jest.mock('../../../api/media', () => ({
+  ...jest.requireActual('../../../api/media'),
+  listVideoFrames: jest.fn(),
 }));
+beforeEach(() => {
+  listVideoFrames.mockResolvedValue([
+    { frame_id: 'L21_V001/2000', timestamp_ms: 2000 },
+    { frame_id: 'L21_V001/7000', timestamp_ms: 7000 },
+    { frame_id: 'L21_V001/12000', timestamp_ms: 12000 },
+  ]);
+});
 
 const frame = {
-  frame_id: 'f1',
+  frame_id: 'L21_V001/5000',
   video_id: 'L21_V001',
   frame_idx: 125,
   fps: 25,
@@ -480,12 +487,6 @@ test('Step 3: Result Hypothesis Explorer Reject is disabled without an opaque al
 
 test('Step 4: Use current video timestamp replaces canonical candidate and sets submission_selection', async () => {
   const actMock = jest.fn();
-  resolveFrameAtTimestamp.mockResolvedValueOnce({
-    video_id: 'L21_V001',
-    frame_id: 'f12',
-    frame_idx: 120,
-    timestamp_ms: 12345,
-  });
 
   render(
     <ImageModal
@@ -531,19 +532,16 @@ test('Step 4: Use current video timestamp replaces canonical candidate and sets 
   // Select E2
   fireEvent.click(screen.getByTestId('event-rail-item-E2'));
 
+  await waitFor(() => expect(listVideoFrames).toHaveBeenCalled());
   // Click Use
   const useBtn = screen.getByRole('button', { name: /use \(manual frame\)|^use$/i });
   fireEvent.click(useBtn);
 
   await waitFor(() => {
-    expect(resolveFrameAtTimestamp).toHaveBeenCalledWith({
-      videoId: 'L21_V001',
-      timestampMs: 12345,
-    });
     expect(actMock).toHaveBeenCalledWith({
       type: 'use_frame',
       event_id: 'E2',
-      frame_id: 'f12',
+      frame_id: 'L21_V001/12000',
     });
   });
 });
@@ -794,3 +792,29 @@ test('renders trail error banner in Frame Inspector mode when eventTrail.error i
   expect(screen.getByText('Snapshot expired. Please rerun search.')).toBeTruthy();
 });
 
+
+test('loads the timeline once per video and aborts when the video changes or closes', async () => {
+  const { rerender, unmount } = render(<ImageModal frame={frame} onClose={jest.fn()} />);
+  await waitFor(() => expect(listVideoFrames).toHaveBeenCalled());
+  const signal = listVideoFrames.mock.calls[0][1].signal;
+  const calls = listVideoFrames.mock.calls.length;
+  rerender(<ImageModal frame={{ ...frame, timestamp_ms: 6000 }} onClose={jest.fn()} />);
+  expect(listVideoFrames).toHaveBeenCalledTimes(calls);
+  rerender(<ImageModal frame={{ ...frame, video_id: 'other' }} onClose={jest.fn()} />);
+  expect(signal.aborted).toBe(true);
+  const nextSignal = listVideoFrames.mock.calls[calls][1].signal;
+  unmount();
+  expect(nextSignal.aborted).toBe(true);
+});
+
+test('disables manual Use when the timeline cannot be loaded', async () => {
+  listVideoFrames.mockRejectedValueOnce(new Error('unavailable'));
+  render(<ImageModal frame={frame} onClose={jest.fn()} eventTrail={{
+    context: { events: [{ id: 'E1', text: 'event' }] },
+    state: { path: [{ event_id: 'E1', frame_id: 'v/2000', timestamp_ms: 2000 }], status: 'active' },
+    act: jest.fn(),
+  }} />);
+  fireEvent.click(screen.getByTestId('event-rail-item-E1'));
+  await waitFor(() => expect(screen.getByText('No keyframe near this time')).toBeInTheDocument());
+  expect(screen.getByRole('button', { name: /use \(manual frame\)/i })).toBeDisabled();
+});

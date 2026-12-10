@@ -22,12 +22,12 @@ const createVideoRef = ({ paused = true } = {}) => ({
   },
 });
 
-test("shows the deterministic 1fps thumbnail while hovering the timeline", () => {
+test("shows the nearest indexed thumbnail while hovering the timeline", () => {
   const videoRef = createVideoRef();
   const onSeek = jest.fn();
   render(
     <VideoTimeline
-      videoId="L28_V001"
+      frames={[{ frame_id: "v/1000", timestamp_ms: 1000 }]}
       videoRef={videoRef}
       currentTime={2}
       duration={10}
@@ -40,7 +40,7 @@ test("shows the deterministic 1fps thumbnail while hovering the timeline", () =>
   fireEvent.mouseMove(track, { clientX: 100 });
 
   expect(screen.getByAltText("Preview at 00:05").getAttribute("src"))
-    .toContain("/api/v1/keyframes/L28_V001_raw1fps_000000005");
+    .toContain("/frames/v/1000");
   expect(onSeek).not.toHaveBeenCalled();
 });
 
@@ -185,3 +185,11 @@ test("toggles between elapsed and remaining time on click", () => {
   expect(screen.getByText("00:03 / 00:10")).toBeTruthy();
 });
 
+
+test('shows no hover preview without indexed frames', () => {
+  render(<VideoTimeline duration={10} currentTime={0} />);
+  const track = screen.getByTestId('video-timeline-track');
+  setTrackBounds(track);
+  fireEvent.mouseMove(track, { clientX: 100 });
+  expect(screen.queryByRole('img')).toBeNull();
+});

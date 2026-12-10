@@ -177,10 +177,10 @@ test('active KIS results preserve backend fps when the user opens a frame', asyn
     queryText: 'red boat',
     results: [{
       rank: 1,
-      frame_id: 'frame-kis',
+      frame_id: 'v/1000',
       video_id: 'L21_a_b.folder2.L21_V001',
       frame_idx: 300,
-      frame_ids: ['frame-kis'],
+      frame_ids: ['v/1000'],
       fps: 29.97,
       timestamp_ms: 10_010,
       caption: 'A red boat',
@@ -190,7 +190,7 @@ test('active KIS results preserve backend fps when the user opens a frame', asyn
   renderSearch({ topK: 20, setTopK: jest.fn(), onFrameClick });
   submit('red boat');
 
-  const frameImage = await screen.findByAltText('Frame frame-kis');
+  const frameImage = await screen.findByAltText('Frame v/1000');
   fireEvent.click(frameImage);
 
   expect(onFrameClick).toHaveBeenCalledWith(expect.objectContaining({
@@ -209,7 +209,7 @@ test('omits eventTrailContext when evidence_snapshot_id is null', async () => {
     queryText: 'red boat',
     results: [{
       result_id: 'r_1',
-      frame_id: 'frame-degraded',
+      frame_id: 'v/2000',
       video_id: 'V01',
       frame_idx: 100,
       timestamp_ms: 10_010,
@@ -221,18 +221,18 @@ test('omits eventTrailContext when evidence_snapshot_id is null', async () => {
   renderSearch({ topK: 20, setTopK: jest.fn(), onFrameClick });
   submit('red boat');
 
-  fireEvent.click(await screen.findByAltText('Frame frame-degraded'));
+  fireEvent.click(await screen.findByAltText('Frame v/2000'));
 
   expect(onFrameClick).toHaveBeenCalledWith(expect.objectContaining({
-    frame: expect.objectContaining({ frame_id: 'frame-degraded' }),
+    frame: expect.objectContaining({ frame_id: 'v/2000' }),
   }));
 });
 
 const frameResult = (id) => ({
   frame_id: id,
   video_id: 'V01',
-  frame_idx: id === 'frame-1' ? 100 : 200,
-  timestamp_ms: id === 'frame-1' ? 4_000 : 8_000,
+  frame_idx: id === 'v/3000' ? 100 : 200,
+  timestamp_ms: id === 'v/3000' ? 4_000 : 8_000,
   fps: 25,
   caption: id,
   score: 0.9,
@@ -242,32 +242,32 @@ const frameResult = (id) => ({
 test('keeps committed results visible while the next revision is pending', async () => {
   let resolveSecond;
   searchKis
-    .mockResolvedValueOnce(mockKisResponse({ queryText: 'first', revision: 1, results: [frameResult('frame-1')] }))
+    .mockResolvedValueOnce(mockKisResponse({ queryText: 'first', revision: 1, results: [frameResult('v/3000')] }))
     .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
 
   renderSearch({ topK: 20, setTopK: jest.fn() });
   submit('first');
-  expect(await screen.findByAltText('Frame frame-1')).toBeTruthy();
+  expect(await screen.findByAltText('Frame v/3000')).toBeTruthy();
 
   submit('E2: second');
-  expect(screen.getByAltText('Frame frame-1')).toBeTruthy();
+  expect(screen.getByAltText('Frame v/3000')).toBeTruthy();
 
-  resolveSecond(mockKisResponse({ queryText: 'second', revision: 2, results: [frameResult('frame-2')] }));
-  expect(await screen.findByAltText('Frame frame-2')).toBeTruthy();
+  resolveSecond(mockKisResponse({ queryText: 'second', revision: 2, results: [frameResult('v/4000')] }));
+  expect(await screen.findByAltText('Frame v/4000')).toBeTruthy();
 });
 
 test('keeps previous committed results and retains draft when next revision fails', async () => {
   searchKis
-    .mockResolvedValueOnce(mockKisResponse({ queryText: 'first', revision: 1, results: [frameResult('frame-1')] }))
+    .mockResolvedValueOnce(mockKisResponse({ queryText: 'first', revision: 1, results: [frameResult('v/3000')] }))
     .mockRejectedValueOnce(new Error('Network error (500)'));
 
   renderSearch({ topK: 20, setTopK: jest.fn() });
   submit('first');
-  expect(await screen.findByAltText('Frame frame-1')).toBeTruthy();
+  expect(await screen.findByAltText('Frame v/3000')).toBeTruthy();
 
   submit('E2: second clue');
   expect(await screen.findByText('Network error (500)')).toBeTruthy();
-  expect(screen.getByAltText('Frame frame-1')).toBeTruthy();
+  expect(screen.getByAltText('Frame v/3000')).toBeTruthy();
   const input = document.getElementById('event-query');
   expect(input.value).toBe('E2: second clue');
 });
@@ -279,7 +279,7 @@ test('preserves committed warnings while the next revision is pending and fails'
       queryText: 'first',
       revision: 1,
       warnings: ['first response warning'],
-      results: [frameResult('frame-1')],
+      results: [frameResult('v/3000')],
     }))
     .mockImplementationOnce(() => new Promise((resolve, reject) => {
       rejectSecond = reject;
@@ -295,7 +295,7 @@ test('preserves committed warnings while the next revision is pending and fails'
   rejectSecond(new Error('second request failed'));
   expect(await screen.findByText('second request failed')).toBeTruthy();
   expect(screen.getByText('first response warning')).toBeTruthy();
-  expect(screen.getByAltText('Frame frame-1')).toBeTruthy();
+  expect(screen.getByAltText('Frame v/3000')).toBeTruthy();
 });
 
 test('typing a new draft does not invoke onQueryChange; successful search calls onQueryChange with committed queryText', async () => {
@@ -303,7 +303,7 @@ test('typing a new draft does not invoke onQueryChange; successful search calls 
   searchKis.mockResolvedValueOnce(mockKisResponse({
     queryText: 'committed query text',
     revision: 1,
-    results: [frameResult('frame-1')],
+    results: [frameResult('v/3000')],
   }));
 
   renderSearch({ topK: 20, setTopK: jest.fn(), onQueryChange });
@@ -369,11 +369,11 @@ test('attaches image via composer and executes multimodal KIS search on submit',
   });
   searchKis.mockResolvedValueOnce(mockKisResponse({
     results: [{
-      frame_id: 'img-result-1',
+      frame_id: 'v/5000',
       video_id: 'V02',
       frame_idx: 10,
       timestamp_ms: 2000,
-      frame_ids: ['img-result-1'],
+      frame_ids: ['v/5000'],
       timestamps_ms: [2000],
       score: 0.95,
       scores: { visual: 0.95 },
@@ -408,7 +408,7 @@ test('attaches image via composer and executes multimodal KIS search on submit',
     }),
   ));
 
-  expect(await screen.findByAltText('Frame img-result-1')).toBeTruthy();
+  expect(await screen.findByAltText('Frame v/5000')).toBeTruthy();
 });
 
 test('opens the real hypothesis with text and staged images before searching', async () => {
@@ -516,8 +516,8 @@ test('shows gif loader in place of welcome empty state while search is in progre
   expect(await screen.findByTestId('gif-loader')).toBeTruthy();
   expect(screen.queryByTestId('hcmus-copyright-badge')).toBeNull();
 
-  resolveSearch(mockKisResponse({ queryText: 'test search', revision: 1, results: [frameResult('frame-1')] }));
-  expect(await screen.findByAltText('Frame frame-1')).toBeTruthy();
+  resolveSearch(mockKisResponse({ queryText: 'test search', revision: 1, results: [frameResult('v/3000')] }));
+  expect(await screen.findByAltText('Frame v/3000')).toBeTruthy();
   expect(screen.queryByTestId('gif-loader')).toBeNull();
 });
 
@@ -585,13 +585,13 @@ test('asserts a stale-results notice appears after a committed query edit and di
   searchKis.mockResolvedValueOnce(mockKisResponse({
     queryText: 'person walking',
     revision: 1,
-    results: [frameResult('frame-1')],
+    results: [frameResult('v/3000')],
   }));
 
   renderSearch({ topK: 20, setTopK: jest.fn() });
   submit('person walking');
 
-  expect(await screen.findByAltText('Frame frame-1')).toBeTruthy();
+  expect(await screen.findByAltText('Frame v/3000')).toBeTruthy();
   expect(screen.queryByTestId('stale-results-notice')).toBeNull();
 
   previewQueryHypothesis.mockResolvedValueOnce({
@@ -624,12 +624,12 @@ test('asserts a stale-results notice appears after a committed query edit and di
 
   const staleNotices = await screen.findAllByTestId('stale-results-notice');
   expect(staleNotices.length).toBeGreaterThanOrEqual(1);
-  expect(screen.getByAltText('Frame frame-1')).toBeTruthy();
+  expect(screen.getByAltText('Frame v/3000')).toBeTruthy();
 
   searchKis.mockResolvedValueOnce(mockKisResponse({
     queryText: 'person walking slowly',
     revision: 2,
-    results: [frameResult('frame-2')],
+    results: [frameResult('v/4000')],
   }));
 
   const updateBtn = screen.getByRole('button', { name: /update results/i });
@@ -642,7 +642,7 @@ test('asserts a stale-results notice appears after a committed query edit and di
     }),
   ));
 
-  expect(await screen.findByAltText('Frame frame-2')).toBeTruthy();
+  expect(await screen.findByAltText('Frame v/4000')).toBeTruthy();
   expect(screen.queryAllByTestId('stale-results-notice')).toHaveLength(0);
 });
 
@@ -652,7 +652,7 @@ test('chat query proposal opens hypothesis preview without replacing current int
     queryText: 'woman walks then sits',
     revision: 1,
     events: currentEvents,
-    results: [frameResult('frame-1')],
+    results: [frameResult('v/3000')],
   }));
 
   openFeedbackSession.mockResolvedValueOnce({
@@ -687,7 +687,7 @@ test('chat query proposal opens hypothesis preview without replacing current int
 
   renderSearch({ topK: 20, setTopK: jest.fn() });
   submit('woman walks then sits');
-  await screen.findByAltText('Frame frame-1');
+  await screen.findByAltText('Frame v/3000');
 
   // send natural language feedback message
   const chatInput = document.getElementById('event-query');
@@ -770,13 +770,13 @@ test('migrates image attachment to Query Hypothesis mutation when session is act
     revision: 1,
     query_hypothesis_session_id: 'qh_active_1',
     events: [{ id: 'E1', text: 'dog running' }],
-    results: [frameResult('frame-1')],
+    results: [frameResult('v/3000')],
   }));
 
   renderSearch({ topK: 20, setTopK: jest.fn() });
   submit('dog running');
 
-  expect(await screen.findByAltText('Frame frame-1')).toBeTruthy();
+  expect(await screen.findByAltText('Frame v/3000')).toBeTruthy();
   expect(screen.getByTestId('query-hypothesis-editor')).toBeInTheDocument();
 
   uploadKisImage.mockResolvedValueOnce({
@@ -819,7 +819,7 @@ test('migrates image attachment to Query Hypothesis mutation when session is act
     revision: 2,
     query_hypothesis_session_id: 'qh_active_1',
     events: [{ id: 'E1', text: 'dog running' }],
-    results: [frameResult('frame-2')],
+    results: [frameResult('v/4000')],
   }));
 
   const updateBtn = screen.getByRole('button', { name: /update results/i });
