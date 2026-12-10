@@ -14,11 +14,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
@@ -168,6 +170,41 @@ impl IntoResponse for ApiError {
     }
 }
 
+/// Error code for a request body that is not the expected JSON.
+const INVALID_BODY_CODE: &str = "invalid_body";
+/// Error code for a request body over `[serve].max_body_bytes`.
+const BODY_TOO_LARGE_CODE: &str = "body_too_large";
+
+/// `Json<T>` whose rejections (bad JSON, wrong shape, missing content type,
+/// body too large) use the API error envelope instead of axum's plain text.
+pub struct ApiJson<T>(pub T);
+
+impl<S, T> FromRequest<S> for ApiJson<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        match Json::<T>::from_request(req, state).await {
+            Ok(Json(value)) => Ok(Self(value)),
+            Err(rejection) => Err(body_rejection(rejection)),
+        }
+    }
+}
+
+/// Keep axum's status (400/413/415/422) and message; add a stable code.
+fn body_rejection(rejection: JsonRejection) -> ApiError {
+    let status = rejection.status();
+    let code = if status == StatusCode::PAYLOAD_TOO_LARGE {
+        BODY_TOO_LARGE_CODE
+    } else {
+        INVALID_BODY_CODE
+    };
+    ApiError::new(status, code, rejection.body_text())
+}
+
 /// The whole API.
 pub fn router(state: SharedState) -> Router {
     let serve = &state.config.serve;
@@ -286,6 +323,29 @@ pub(crate) mod tests {
             body,
             serde_json::json!({"error": {"code": "unknown_snapshot", "message": "gone"}})
         );
+    }
+
+    #[tokio::test]
+    async fn malformed_bodies_use_the_api_envelope() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = router(Arc::new(test_state(dir.path()).await));
+
+        let (status, body) = call(app.clone(), post_json("/hypothesis", json!({"nope": 1}))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["error"]["code"], INVALID_BODY_CODE);
+
+        let not_json = Request::post("/search")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{oops"))
+            .unwrap();
+        let (status, body) = call(app.clone(), not_json).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], INVALID_BODY_CODE);
+
+        let no_type = Request::post("/search").body(Body::from("{}")).unwrap();
+        let (status, body) = call(app, no_type).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(body["error"]["code"], INVALID_BODY_CODE);
     }
 
     #[tokio::test]

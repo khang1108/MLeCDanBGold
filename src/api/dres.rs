@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use super::retrieval::SearchEvent;
-use super::{ApiError, SharedState};
+use super::{ApiError, ApiJson, SharedState};
 use crate::dres::{
     kis_submission, outcome, result_log, temporal_answer, Dres, DresError, Evaluation, LogCategory,
     SubmitOutcome, TaskTemplate,
@@ -131,7 +131,7 @@ async fn current_task(
 
 async fn submit(
     State(state): State<SharedState>,
-    Json(req): Json<SubmitRequest>,
+    ApiJson(req): ApiJson<SubmitRequest>,
 ) -> Result<Json<SubmitOutcome>, ApiError> {
     let dres = dres(&state)?;
     if !state.videos.contains_key(&req.video_id) {

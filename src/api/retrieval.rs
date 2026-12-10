@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, SharedState, SNAPSHOT_LOCK_POISONED};
+use super::{ApiError, ApiJson, SharedState, SNAPSHOT_LOCK_POISONED};
 use crate::hypothesis::{hypothesize, Hypothesis, HypothesisError};
 use crate::search::{self, EventQuery, SearchError, SearchPath, VideoEvidence};
 use crate::snapshot::Snapshot;
@@ -151,7 +151,7 @@ pub fn constraints(video: &VideoEvidence, req: &TrailRequest) -> Result<Constrai
 
 async fn hypothesis(
     State(state): State<SharedState>,
-    Json(req): Json<HypothesisRequest>,
+    ApiJson(req): ApiJson<HypothesisRequest>,
 ) -> Result<Json<Hypothesis>, ApiError> {
     let result = hypothesize(
         &state.http,
@@ -165,7 +165,7 @@ async fn hypothesis(
 
 async fn search_route(
     State(state): State<SharedState>,
-    Json(req): Json<SearchRequest>,
+    ApiJson(req): ApiJson<SearchRequest>,
 ) -> Result<Json<SearchResponse>, ApiError> {
     let queries = event_queries(&req.events)?;
     let mut cfg = state.config.search.clone();
@@ -198,7 +198,7 @@ async fn search_route(
 
 async fn trail_decode(
     State(state): State<SharedState>,
-    Json(req): Json<TrailRequest>,
+    ApiJson(req): ApiJson<TrailRequest>,
 ) -> Result<Json<TrailResult>, ApiError> {
     let snapshot = state
         .snapshots
