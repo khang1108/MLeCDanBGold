@@ -104,6 +104,9 @@ pub struct Config {
     /// DRES submission settings (`[dres]`); `None` disables DRES routes.
     #[serde(default)]
     pub dres: Option<crate::dres::DresConfig>,
+    /// HTTP server settings (`[serve]`), all optional.
+    #[serde(default)]
+    pub serve: crate::api::ServeConfig,
 }
 
 fn default_artifacts_root() -> PathBuf {
@@ -153,6 +156,23 @@ base_url = "http://gpu:8001/v1"
 model = "openai/whisper-large-v3"
 api_key_env = "SHI_ASR_KEY"
 "#;
+
+    #[test]
+    fn serve_section_defaults_and_overrides() {
+        let config = Config::from_toml(MINIMAL).unwrap();
+        assert_eq!(config.serve.bind, crate::api::DEFAULT_BIND_ADDR);
+        let text = format!("{MINIMAL}\n[serve]\nbind = \"0.0.0.0:9000\"\ncors_origins = [\"https://ui.example\"]\n");
+        let config = Config::from_toml(&text).unwrap();
+        assert_eq!(config.serve.bind, "0.0.0.0:9000");
+        assert_eq!(
+            config.serve.cors_origins,
+            vec!["https://ui.example".to_string()]
+        );
+        assert_eq!(
+            config.serve.max_body_bytes,
+            crate::api::DEFAULT_MAX_BODY_BYTES
+        );
+    }
 
     #[test]
     fn minimal_config_uses_defaults() {

@@ -1,5 +1,5 @@
 //! `shi` command-line entry point: parses arguments, loads `shi.toml`, and
-//! dispatches to offline ingestion, search and query hypothesis. Serving is added in a later plan.
+//! dispatches to offline ingestion, search, query hypothesis and the HTTP API.
 
 use std::path::{Path, PathBuf};
 
@@ -49,6 +49,14 @@ enum Command {
     },
     /// Print the parsed configuration (debugging aid).
     Config,
+    /// Serve the HTTP API for one collection.
+    Serve {
+        #[arg(long)]
+        collection: String,
+        /// Listen address (overrides `[serve].bind`).
+        #[arg(long)]
+        bind: Option<String>,
+    },
     /// Offline ingestion steps (each is resumable).
     Ingest {
         #[command(subcommand)]
@@ -117,6 +125,11 @@ async fn main() -> anyhow::Result<()> {
             top,
         } => run_search(&config, &collection, events, top).await?,
         Command::Hypothesis { query } => run_hypothesis(&config, &query).await?,
+        Command::Serve { collection, bind } => {
+            let bind = bind.unwrap_or_else(|| config.serve.bind.clone());
+            let state = shi::api::AppState::open(config, &collection).await?;
+            shi::api::serve(state, &bind).await?;
+        }
     }
     Ok(())
 }

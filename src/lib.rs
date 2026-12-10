@@ -4,6 +4,7 @@
 //! tables. Model inference always happens on separately hosted OpenAI-compatible
 //! servers reached through `models`; `store` is the only module touching LanceDB.
 
+pub mod api;
 pub mod config;
 pub mod constants;
 pub mod decode;

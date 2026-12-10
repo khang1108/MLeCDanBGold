@@ -16,6 +16,25 @@ const PLAN2_DIR: &str = "plan2";
 /// Plan 3 fixtures (EventTrail and grounding).
 pub const PLAN3_DIR: &str = "plan3";
 
+/// Smallest valid `shi.toml`: only the required model endpoints.
+pub const MINIMAL_CONFIG: &str = r#"
+[models.caption]
+base_url = "http://127.0.0.1:9/v1"
+model = "caption"
+
+[models.visual_embed]
+base_url = "http://127.0.0.1:9/v1"
+model = "siglip2"
+
+[models.text_embed]
+base_url = "http://127.0.0.1:9/v1"
+model = "bge-m3"
+
+[models.transcribe]
+base_url = "http://127.0.0.1:9/v1"
+model = "whisper"
+"#;
+
 /// Parse one Plan 2 fixture file.
 pub fn load(name: &str) -> Value {
     load_in(PLAN2_DIR, name)
