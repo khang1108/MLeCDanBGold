@@ -1,109 +1,96 @@
+/**
+ * One KIS submission draft (`video_id` + `timestamp_ms`) held in React memory
+ * and forwarded to `POST /submit` exactly once per operator click.
+ *
+ * Never retries: an `unknown` outcome or a network error is shown to the
+ * operator, who checks DRES before submitting again. The task name the operator
+ * saw is sent along so the backend refuses (409 `task_changed`) when DRES has
+ * moved to another task in the meantime.
+ */
 import { useCallback, useRef, useState } from 'react';
-import { getCurrentDresTask, submitDresAnswer } from '../../../api/submissions';
-import { formatTemporalAnswer, parseAnswerLine } from '../answerFormat';
+import { submitAnswer } from '../../../api/dres';
 
-const recordedOutcomes = new Set(['RECORDED', 'NOT_RECORDED', 'UNKNOWN']);
+const HTTP_CONFLICT = 409;
+const TASK_CHANGED_CODE = 'task_changed';
+const AUTH_REJECTED_REASON = 'auth_rejected';
+export const TASK_CHANGED_MESSAGE = 'DRES moved to another task: refresh and check before submitting';
+export const UNKNOWN_OUTCOME_HINT = 'Check DRES before resubmitting.';
+const CONNECT_FIRST_MESSAGE = 'Connect a VBS participant before submitting an answer.';
+const INVALID_OUTCOME_MESSAGE = 'The backend returned an invalid DRES submission outcome.';
+const SUBMIT_FAILED_MESSAGE = 'Submission failed.';
 
-/** Hold one task-scoped draft in React memory and forward it exactly once. */
-export const useDirectSubmission = ({ userId, selectedTask, onSessionRejected } = {}) => {
+/** Text the operator reads for one `/submit` outcome. */
+export const outcomeText = (outcome) => {
+  if (!outcome) return '';
+  if (outcome.state === 'recorded') return `${outcome.message} Verdict: ${outcome.verdict}.`;
+  if (outcome.state === 'unknown') return `${outcome.message} ${UNKNOWN_OUTCOME_HINT}`;
+  return outcome.message;
+};
+
+const submitErrorMessage = (error) => (
+  error?.status === HTTP_CONFLICT && error?.code === TASK_CHANGED_CODE
+    ? TASK_CHANGED_MESSAGE
+    : error?.message || SUBMIT_FAILED_MESSAGE
+);
+
+/** Open, submit and close the single-answer DRES dialog. */
+export const useDirectSubmission = ({ userId, currentTask, onSessionRejected } = {}) => {
   const [dialog, setDialog] = useState(null);
-  const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
-  const openingRef = useRef(false);
   const submittingRef = useRef(false);
   const dialogSequenceRef = useRef(0);
 
-  const open = useCallback(async ({ videoId, startMs, endMs } = {}) => {
+  const open = useCallback(({ video_id: videoId, timestamp_ms: timestampMs } = {}) => {
     const participantId = typeof userId === 'string' ? userId.trim() : '';
     if (!participantId) {
-      setOpenError('Connect a VBS participant before submitting an answer.');
+      setOpenError(CONNECT_FIRST_MESSAGE);
       return;
     }
-    if (openingRef.current || submittingRef.current) return;
+    if (submittingRef.current) return;
 
-    openingRef.current = true;
-    setOpening(true);
     setOpenError('');
-    try {
-      const task = await getCurrentDresTask(participantId, {
-        evaluationId: selectedTask?.evaluationId,
-        taskName: selectedTask?.taskName,
-      });
-      const taskScopeKey = task?.task_scope_key;
-      if (typeof taskScopeKey !== 'string' || !taskScopeKey.trim()) {
-        throw new Error('The backend did not provide a current DRES task scope.');
-      }
-      const initialValue = formatTemporalAnswer({ videoId, startMs, endMs });
-      const id = ++dialogSequenceRef.current;
-      setDialog({
-        id,
-        userId: participantId,
-        expectedTaskScopeKey: taskScopeKey,
-        evaluationId: selectedTask?.evaluationId || task.evaluation_id,
-        taskName: selectedTask?.taskName || task.task_name,
-        task,
-        value: initialValue,
-        outcome: null,
-        error: '',
-      });
-    } catch (error) {
-      setOpenError(error?.message || 'Could not load the active DRES task.');
-    } finally {
-      openingRef.current = false;
-      setOpening(false);
-    }
-  }, [userId, selectedTask]);
-
-  const updateValue = useCallback((value) => {
-    setDialog((current) => current ? { ...current, value, error: '' } : current);
-  }, []);
+    const hasVideo = typeof videoId === 'string' && videoId.length > 0;
+    setDialog({
+      id: ++dialogSequenceRef.current,
+      userId: participantId,
+      videoId: hasVideo ? videoId : '',
+      videoIdLocked: hasVideo,
+      timestampMs: Number.isSafeInteger(timestampMs) ? timestampMs : null,
+      taskName: currentTask?.name || '',
+      task: currentTask || null,
+      outcome: null,
+      error: '',
+      submitting: false,
+    });
+  }, [userId, currentTask]);
 
   const close = useCallback(() => {
     setDialog(null);
   }, []);
 
-  const submit = useCallback(async (rawValue = dialog?.value) => {
+  const submit = useCallback(async ({ videoId, timestampMs } = {}) => {
     if (!dialog || submittingRef.current) return;
-
-    let answer;
-    try {
-      answer = parseAnswerLine(rawValue);
-    } catch (error) {
-      setDialog((current) => current?.id === dialog.id
-        ? { ...current, error: error?.message || 'Enter one non-blank answer line.' }
-        : current);
-      return;
-    }
+    const dialogId = dialog.id;
+    const update = (patch) => setDialog((current) => (
+      current?.id === dialogId ? { ...current, ...patch } : current
+    ));
 
     submittingRef.current = true;
-    setDialog((current) => current?.id === dialog.id
-      ? { ...current, error: '', outcome: null, submitting: true }
-      : current);
+    update({ error: '', outcome: null, submitting: true });
     try {
-      const outcome = await submitDresAnswer({
+      const outcome = await submitAnswer({
         userId: dialog.userId,
-        expectedTaskScopeKey: dialog.expectedTaskScopeKey,
-        evaluationId: dialog.evaluationId,
-        taskName: dialog.taskName,
-        answer,
+        videoId: dialog.videoIdLocked ? dialog.videoId : videoId,
+        timestampMs,
+        taskName: dialog.taskName || undefined,
       });
-      if (!outcome || !recordedOutcomes.has(outcome.state)) {
-        throw new Error('The backend returned an invalid DRES submission outcome.');
-      }
-      if (outcome.state === 'RECORDED') {
-        setDialog((current) => current?.id === dialog.id ? null : current);
-      } else {
-        setDialog((current) => current?.id === dialog.id
-          ? { ...current, submitting: false, outcome, error: '' }
-          : current);
-        if (outcome.reason === 'DRES_AUTH_REJECTED') {
-          await onSessionRejected?.(dialog.userId);
-        }
+      if (!outcome?.state) throw new Error(INVALID_OUTCOME_MESSAGE);
+      update({ submitting: false, outcome });
+      if (outcome.state === 'not_recorded' && outcome.reason === AUTH_REJECTED_REASON) {
+        await onSessionRejected?.(dialog.userId);
       }
     } catch (error) {
-      setDialog((current) => current?.id === dialog.id
-        ? { ...current, submitting: false, outcome: null, error: error?.message || 'Submission failed.' }
-        : current);
+      update({ submitting: false, outcome: null, error: submitErrorMessage(error) });
     } finally {
       submittingRef.current = false;
     }
@@ -111,10 +98,8 @@ export const useDirectSubmission = ({ userId, selectedTask, onSessionRejected } 
 
   return {
     dialog,
-    opening,
     openError,
     open,
-    updateValue,
     submit,
     close,
   };

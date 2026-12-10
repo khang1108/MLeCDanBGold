@@ -80,8 +80,7 @@
 }
 
 .vbs-dres-status.connecting { color: #9a6700; background: #fff8e6; }
-.vbs-dres-status.connected,.vbs-dres-status.sent { color: #167446; background: #e7f5ed; }
-.vbs-dres-status.failed { color: #a52a2a; background: #fff0ef; }
+.vbs-dres-status.connected { color: #167446; background: #e7f5ed; }
 
 .user-id-error {
   max-width: 170px;

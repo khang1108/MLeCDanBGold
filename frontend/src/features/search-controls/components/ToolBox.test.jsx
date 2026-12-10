@@ -58,58 +58,39 @@ describe('ToolBox component', () => {
     expect(screen.queryByRole('region', { name: /answer workspace/i })).toBeNull();
   });
 
-  test('renders disabled task selector when VBS participant is not connected', () => {
+  test('shows a disabled refresh and a connect hint when no participant is connected', () => {
     renderToolBox({ topK: 20, setTopK: jest.fn() });
 
-    const taskSelect = screen.getByLabelText(/select evaluation task/i);
-    expect(taskSelect).toBeTruthy();
-    expect(taskSelect.disabled).toBe(true);
-    expect(screen.getByText('Connect VBS to load tasks')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Current DRES task' }).textContent).toBe('Connect VBS to load the task');
+    expect(screen.getByRole('button', { name: 'Refresh' }).disabled).toBe(true);
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 
-  test('renders task options and triggers setSelectedTask on user selection', () => {
-    const setSelectedTask = jest.fn();
-    const mockEvaluations = [
-      {
-        id: 'eval-1',
-        name: 'Evaluation 1',
-        status: 'ACTIVE',
-        taskTemplates: [
-          { name: 'task-1', taskGroup: 'KIS', taskType: 'Textual Known Item Search', duration: 300 },
-          { name: 'task-2', taskGroup: 'KIS', taskType: 'Textual Known Item Search', duration: 300 },
-        ],
-      },
-    ];
-
+  test('shows the current task read-only and refreshes it on request', () => {
+    const onRefreshTask = jest.fn();
     renderToolBox({
       topK: 20,
       setTopK: jest.fn(),
       connectedUserId: 'team-a',
-      evaluations: mockEvaluations,
-      selectedTask: {
-        evaluationId: 'eval-1',
-        evaluationName: 'Evaluation 1',
-        taskName: 'task-1',
-        taskGroup: 'KIS',
-        taskType: 'Textual Known Item Search',
-        duration: 300,
-      },
-      setSelectedTask,
+      currentTask: { evaluationId: 'eval-1', name: 'kis-1', taskGroup: 'KIS', taskType: 'KIS-V', duration: 300 },
+      onRefreshTask,
     });
 
-    const taskSelect = screen.getByLabelText(/select evaluation task/i);
-    expect(taskSelect.disabled).toBe(false);
-    expect(taskSelect.value).toBe('eval-1:task-1');
+    expect(screen.getByRole('status', { name: 'Current DRES task' }).textContent).toBe('Task: kis-1 (KIS/KIS-V)');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(onRefreshTask).toHaveBeenCalledTimes(1);
+  });
 
-    fireEvent.change(taskSelect, { target: { value: 'eval-1:task-2' } });
-    expect(setSelectedTask).toHaveBeenCalledWith({
-      evaluationId: 'eval-1',
-      evaluationName: 'Evaluation 1',
-      taskName: 'task-2',
-      taskGroup: 'KIS',
-      taskType: 'Textual Known Item Search',
-      duration: 300,
+  test('shows "No active task" when DRES runs no task', () => {
+    renderToolBox({
+      topK: 20,
+      setTopK: jest.fn(),
+      connectedUserId: 'team-a',
+      taskError: 'no active task',
+      onRefreshTask: jest.fn(),
     });
+
+    expect(screen.getByRole('status', { name: 'Current DRES task' }).textContent).toBe('No active task');
   });
 
   test('renders frame size buttons and calls setGridSize on click', () => {

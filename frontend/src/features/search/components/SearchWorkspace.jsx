@@ -48,9 +48,6 @@ const SearchWorkspace = ({
   userId,
   onQueryChange,
   isActive = true,
-  selectedTask = null,
-  setSelectedTask,
-  evaluations = [],
 }) => {
   const [eventsState, setEventsState] = useState(createEventsState);
   const [draft, setDraft] = useState('');
@@ -597,9 +594,6 @@ const SearchWorkspace = ({
                 gridSize={gridSize}
                 setGridSize={handleSetGridSize}
                 onOpenFrame={onFrameClick}
-                evaluations={evaluations}
-                selectedTask={selectedTask}
-                setSelectedTask={setSelectedTask}
                 connectedUserId={userId}
               />
             </>

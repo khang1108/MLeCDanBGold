@@ -1,22 +1,23 @@
 import React, { useEffect, useId, useState } from "react";
 import { useVbsSession } from "../../vbs/contexts/VbsSessionContext";
-import VbsTaskSelector from "../../vbs/components/VbsTaskSelector";
 import ManualVideoOpener from "./ManualVideoOpener";
 /** Number of ranked DP paths `/search` returns when the operator has not changed it. */
 export const DEFAULT_TOP_PATHS = 20;
 const TOP_K_MIN = 1;
 const NOOP = () => {};
+const NO_ACTIVE_TASK_LABEL = 'No active task';
 
 /**
  * User-tunable search controls: number of returned paths (`top_paths`), frame
- * card size, the current DRES task and the manual video opener.
+ * card size, the current DRES task (read-only, with refresh) and the manual
+ * video opener.
  */
 const ToolBox = ({
   topK,
   setTopK,
-  evaluations: propEvaluations,
-  selectedTask: propSelectedTask,
-  setSelectedTask: propSetSelectedTask,
+  currentTask: propCurrentTask,
+  taskError: propTaskError,
+  onRefreshTask: propOnRefreshTask,
   connectedUserId: propConnectedUserId,
   gridSize = 'normal',
   setGridSize = NOOP,
@@ -24,8 +25,9 @@ const ToolBox = ({
 }) => {
   const vbsSession = useVbsSession();
   const connectedUserId = propConnectedUserId ?? vbsSession.connectedUserId ?? '';
-  const selectedTask = propSelectedTask ?? vbsSession.selectedTask ?? null;
-  const setSelectedTask = propSetSelectedTask ?? vbsSession.setSelectedTask ?? NOOP;
+  const currentTask = propCurrentTask ?? vbsSession.currentTask ?? null;
+  const taskError = propTaskError ?? vbsSession.taskError ?? '';
+  const refreshTask = propOnRefreshTask ?? vbsSession.refreshTask ?? NOOP;
 
   const topKInputId = useId();
   const [topKText, setTopKText] = useState(String(topK));
@@ -123,12 +125,24 @@ const ToolBox = ({
       </div>
 
       <div className="toolbox-section toolbox-task-section">
-        <VbsTaskSelector
-          connectedUserId={connectedUserId}
-          evaluations={propEvaluations ?? vbsSession.evaluations}
-          selectedTask={selectedTask}
-          onRequestChange={setSelectedTask}
-        />
+        <div className="toolbox-label-row toolbox-task-row">
+          <span className="toolbox-label" role="status" aria-label="Current DRES task" title={taskError || undefined}>
+            {!connectedUserId
+              ? 'Connect VBS to load the task'
+              : currentTask
+                ? `Task: ${currentTask.name} (${currentTask.taskGroup}/${currentTask.taskType})`
+                : NO_ACTIVE_TASK_LABEL}
+          </span>
+          <button
+            type="button"
+            className="toolbox-segment-btn"
+            onClick={() => refreshTask()}
+            disabled={!connectedUserId}
+            title="Ask DRES for the task it is running now"
+          >
+            Refresh
+          </button>
+        </div>
       </div>
 
       <ManualVideoOpener onOpenFrame={onOpenFrame} />

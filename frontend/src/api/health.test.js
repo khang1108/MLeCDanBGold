@@ -9,13 +9,7 @@ describe('health API', () => {
   });
 
   test('calls /health endpoint successfully', async () => {
-    const mockHealth = {
-      status: 'ok',
-      ready: true,
-      frame_store_loaded: true,
-      retriever_loaded: true,
-      total_frames: 100,
-    };
+    const mockHealth = { status: 'ok', collection: 'v3c', videos: 12, snapshots: 0, dres: true };
     client.requestJson.mockResolvedValueOnce(mockHealth);
 
     const result = await getHealth();

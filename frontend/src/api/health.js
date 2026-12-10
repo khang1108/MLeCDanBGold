@@ -1,4 +1,4 @@
+/** `GET /health`: `{ status, collection, videos, snapshots, dres }` from `shi serve`. */
 import { requestJson } from './client';
 
-// Health check endpoint returns status: "ok" and metadata readiness
 export const getHealth = (signal) => requestJson('/health', { signal });

@@ -1,6 +1,9 @@
 import React from 'react';
 import { useVbsSession } from '../contexts/VbsSessionContext';
 
+/** Wait for the unlocked input to re-enable before returning focus to it. */
+const UNLOCK_FOCUS_DELAY_MS = 100;
+
 /** Let the operator connect one mapped participant and explicitly unlock it. */
 const VbsUserControl = ({ inputRef }) => {
   const {
@@ -8,7 +11,6 @@ const VbsUserControl = ({ inputRef }) => {
     setDraftUserId,
     connectionState,
     error,
-    dresLogStatus,
     connect,
     disconnect,
   } = useVbsSession();
@@ -18,11 +20,7 @@ const VbsUserControl = ({ inputRef }) => {
     ? { label: 'Connecting', className: 'connecting' }
     : !isLocked
       ? { label: 'Disconnected', className: 'disconnected' }
-      : dresLogStatus === 'sent'
-        ? { label: 'Log sent', className: 'sent' }
-        : dresLogStatus === 'failed'
-          ? { label: 'Last log failed', className: 'failed' }
-          : { label: 'Connected', className: 'connected' };
+      : { label: 'Connected', className: 'connected' };
 
   const isUnlockingRef = React.useRef(false);
 
@@ -45,7 +43,7 @@ const VbsUserControl = ({ inputRef }) => {
         inputRef.current.focus();
         inputRef.current.select?.();
       }
-    }, 100);
+    }, UNLOCK_FOCUS_DELAY_MS);
   };
 
   return (

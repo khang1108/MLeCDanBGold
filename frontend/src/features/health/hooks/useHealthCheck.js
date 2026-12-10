@@ -1,6 +1,10 @@
+/** One `/health` check on mount; healthy means the backend answers `status: "ok"`. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getHealth } from '../../../api/health';
 
+const HEALTHY_STATUS = 'ok';
+
+/** `{ isHealthy, healthData }`; `isHealthy` is `null` until the first answer. */
 export const useHealthCheck = () => {
   const [isHealthy, setIsHealthy] = useState(null);
   const [healthData, setHealthData] = useState(null);
@@ -15,7 +19,7 @@ export const useHealthCheck = () => {
     try {
       const data = await getHealth(controller.signal);
       if (isMountedRef.current) {
-        const healthy = data?.status === 'ok' && data?.ready === true;
+        const healthy = data?.status === HEALTHY_STATUS;
         setIsHealthy(healthy);
         setHealthData(data);
       }

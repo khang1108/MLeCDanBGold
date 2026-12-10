@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
-import { getCurrentDresTask, submitDresAnswer } from "./api/submissions";
+import { getCurrentTask, submitAnswer } from "./api/dres";
 
 import { decodeTrail } from './api/trail';
 import { hypothesize } from './api/hypothesis';
@@ -60,9 +60,10 @@ jest.mock("./features/search/components/SearchWorkspace", () => (
     );
   }
 ));
-jest.mock("./api/submissions", () => ({
-  getCurrentDresTask: jest.fn(),
-  submitDresAnswer: jest.fn(),
+jest.mock("./api/dres", () => ({
+  ...jest.requireActual("./api/dres"),
+  getCurrentTask: jest.fn(),
+  submitAnswer: jest.fn(),
 }));
 jest.mock("./features/health/hooks/useHealthCheck", () => ({
   useHealthCheck: () => ({ isHealthy: true, healthData: {} }),
@@ -73,17 +74,14 @@ beforeEach(() => {
   mockRealWorkspace = false;
   decodeTrail.mockReset();
   localStorage.clear();
-  getCurrentDresTask.mockReset().mockResolvedValue({
-    user_id: 'team-a',
-    evaluation_id: 'eval-1',
-    task_scope_key: 'dres-task-v1:key-1',
-    task_name: 'KIS task', task_group: 'KIS', task_type: 'KIS', duration: 300,
+  getCurrentTask.mockReset().mockResolvedValue({
+    evaluationId: 'eval-1', name: 'KIS task', taskGroup: 'KIS', taskType: 'KIS-V', duration: 300,
   });
-  submitDresAnswer.mockReset().mockResolvedValue({
-    state: 'RECORDED', recorded: true, verdict: 'CORRECT', message: 'Recorded by DRES.',
+  submitAnswer.mockReset().mockResolvedValue({
+    state: 'recorded', verdict: 'CORRECT', message: 'Recorded by DRES.',
   });
   jest.spyOn(global, 'fetch').mockImplementation(async (_url, options = {}) => {
-    if (String(_url).includes('/api/v1/vbs/session/')) {
+    if (String(_url).includes('/dres/session/')) {
       return jsonResponse({ user_id: 'team-a', connected: options.method !== 'DELETE' });
     }
     return jsonResponse({ files: [] });
@@ -124,33 +122,35 @@ test('opens the editable direct-submission popup after participant connection an
   fireEvent.keyDown(userId, { key: 'Enter', code: 'Enter' });
   await screen.findByRole('button', { name: 'OK' });
   await waitFor(() => expect(screen.getByTestId('query-user-id').textContent).toBe('team-a'));
+  await waitFor(() => expect(getCurrentTask).toHaveBeenCalledWith('team-a'));
+  await act(async () => {});
 
   fireEvent.click(screen.getByRole('button', { name: 'Submit result to DRES' }));
 
-  const dialog = await screen.findByRole('dialog', { name: 'Submit one answer' });
-  const answer = screen.getByRole('textbox', { name: 'Answer' });
-  expect(answer.value).toBe('V01,5000,5000');
+  await screen.findByRole('dialog', { name: 'Submit one answer' });
+  expect(screen.getByText('Task: KIS task')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: 'Video id' }).value).toBe('V01');
+  expect(screen.getByRole('textbox', { name: 'Video id' }).readOnly).toBe(true);
+  const timestamp = screen.getByRole('textbox', { name: 'timestamp_ms' });
+  expect(timestamp.value).toBe('5000');
   expect(screen.queryByText(/Submit all/i)).toBeNull();
+
+  fireEvent.change(timestamp, { target: { value: '-1' } });
+  expect(screen.getByRole('button', { name: 'Submit' }).disabled).toBe(true);
+  fireEvent.change(timestamp, { target: { value: '5200' } });
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
-  await waitFor(() => expect(submitDresAnswer).toHaveBeenCalledTimes(1));
-  expect(submitDresAnswer).toHaveBeenCalledWith({
-    userId: 'team-a',
-    expectedTaskScopeKey: 'dres-task-v1:key-1',
-    evaluationId: 'eval-1',
-    taskName: 'KIS task',
-    answer: { kind: 'TEMPORAL', video_id: 'V01', start_ms: 5000, end_ms: 5000 },
+  await waitFor(() => expect(submitAnswer).toHaveBeenCalledTimes(1));
+  expect(submitAnswer).toHaveBeenCalledWith({
+    userId: 'team-a', videoId: 'V01', timestampMs: 5200, taskName: 'KIS task',
   });
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(dialog).toBeTruthy();
+  expect(await screen.findByText('Recorded by DRES. Verdict: CORRECT.')).toBeTruthy();
 });
 
 test('clears the connected participant after DRES rejects the private session', async () => {
-  submitDresAnswer.mockResolvedValueOnce({
-    state: 'NOT_RECORDED',
-    recorded: false,
-    verdict: null,
-    reason: 'DRES_AUTH_REJECTED',
+  submitAnswer.mockResolvedValueOnce({
+    state: 'not_recorded',
+    reason: 'auth_rejected',
     message: 'DRES rejected this participant session; reconnect before submitting again',
   });
   render(<App />);
@@ -168,6 +168,27 @@ test('clears the connected participant after DRES rejects the private session', 
   expect(screen.getByText(/connect a VBS participant before submitting/i)).toBeTruthy();
 });
 
+test('shows a 409 task_changed refusal as an alert and does not resubmit', async () => {
+  submitAnswer.mockRejectedValueOnce(Object.assign(
+    new Error('DRES moved on to task "other"; check before submitting'),
+    { status: 409, code: 'task_changed' },
+  ));
+  render(<App />);
+  const userId = screen.getByLabelText('User ID');
+  fireEvent.change(userId, { target: { value: 'team-a' } });
+  fireEvent.keyDown(userId, { key: 'Enter', code: 'Enter' });
+  await screen.findByRole('button', { name: 'OK' });
+  await waitFor(() => expect(getCurrentTask).toHaveBeenCalledWith('team-a'));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: 'Submit result to DRES' }));
+  await screen.findByRole('dialog', { name: 'Submit one answer' });
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+
+  const alert = await screen.findByText('DRES moved to another task: refresh and check before submitting');
+  expect(alert.getAttribute('role')).toBe('alert');
+  expect(submitAnswer).toHaveBeenCalledTimes(1);
+});
+
 test('persists and locks the User ID only after the backend handshake', async () => {
   render(<App />);
   const userId = screen.getByLabelText('User ID');
@@ -178,11 +199,8 @@ test('persists and locks the User ID only after the backend handshake', async ()
   fireEvent.keyDown(userId, { key: 'Enter', code: 'Enter' });
 
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-    expect.stringContaining('/api/v1/vbs/session/connect'),
-    expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ user_id: 'team-a' }),
-    }),
+    expect.stringContaining('/dres/session/team-a'),
+    expect.objectContaining({ method: 'POST' }),
   ));
   await waitFor(() => expect(userId.disabled).toBe(true));
   expect(screen.getByRole('button', { name: 'OK' })).toBeTruthy();
@@ -193,7 +211,7 @@ test('persists and locks the User ID only after the backend handshake', async ()
   await waitFor(() => expect(userId.disabled).toBe(false));
   expect(localStorage.getItem('hcmai_user_id')).toBeNull();
   expect(global.fetch).toHaveBeenCalledWith(
-    expect.stringContaining('/api/v1/vbs/session/team-a'),
+    expect.stringContaining('/dres/session/team-a'),
     expect.objectContaining({ method: 'DELETE' }),
   );
   expect(screen.getByTestId('query-user-id').textContent).toBe('');
@@ -211,7 +229,7 @@ test('revalidates a stored User ID before marking the session connected', async 
   localStorage.setItem('hcmai_user_id', 'team-stored');
   let resolveStatus;
   global.fetch.mockImplementation((url, options = {}) => {
-    if (String(url).includes('/api/v1/vbs/session/team-stored') && options.method === 'GET') {
+    if (String(url).includes('/dres/session/team-stored') && options.method === 'GET') {
       return new Promise((resolve) => { resolveStatus = resolve; });
     }
     return jsonResponse({ files: [] });
@@ -223,7 +241,7 @@ test('revalidates a stored User ID before marking the session connected', async 
   expect(screen.getAllByText('Connecting…').length).toBeGreaterThan(0);
   expect(screen.getByTestId('query-user-id').textContent).toBe('');
   expect(global.fetch).toHaveBeenCalledWith(
-    expect.stringContaining('/api/v1/vbs/session/team-stored'),
+    expect.stringContaining('/dres/session/team-stored'),
     expect.objectContaining({ method: 'GET' }),
   );
 
@@ -236,8 +254,8 @@ test('revalidates a stored User ID before marking the session connected', async 
 test('failed reload reconnection retains history identity but leaves the input unlocked', async () => {
   localStorage.setItem('hcmai_user_id', 'team-stale');
   global.fetch.mockImplementation((url, options = {}) => (
-    String(url).includes('/api/v1/vbs/session/team-stale') && options.method === 'GET'
-      ? jsonResponse({ detail: 'DRES session is unavailable' }, 503)
+    String(url).includes('/dres/session/team-stale') && options.method === 'GET'
+      ? jsonResponse({ error: { code: 'dres_unavailable', message: 'DRES session is unavailable' } }, 502)
       : jsonResponse({ files: [] })
   ));
   render(<App />);
@@ -252,8 +270,8 @@ test('failed reload reconnection retains history identity but leaves the input u
 
 test('leaves a failed session editable without persisting or using that identity', async () => {
   global.fetch.mockImplementation((url, options = {}) => (
-    String(url).includes('/api/v1/vbs/session/connect')
-      ? jsonResponse({ detail: 'VBS user ID has no backend DRES credential mapping' }, 403)
+    String(url).includes('/dres/session/unknown-member') && options.method === 'POST'
+      ? jsonResponse({ error: { code: 'unknown_user', message: 'operator has no DRES credential mapping' } }, 403)
       : jsonResponse({ files: [] })
   ));
   render(<App />);

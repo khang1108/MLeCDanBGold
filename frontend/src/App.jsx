@@ -1,5 +1,5 @@
 /** Application shell composed from modular feature components. */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppHeader } from './features/header';
 import { ImageModal } from './features/frames';
 import { SearchWorkspace } from './features/search';
@@ -13,9 +13,7 @@ const AppShell = ({
   connectedUserId,
   draftUserId,
   invalidateSession,
-  selectedTask,
-  evaluations,
-  setSelectedTask,
+  currentTask,
 }) => {
   // Selection: { frame: {frame_id, video_id, timestamp_ms, eventText}, query, trailContext }
   // from a result card, or { frame, initialTimestampMs } from the manual opener.
@@ -28,9 +26,15 @@ const AppShell = ({
   const { isHealthy, healthData } = useHealthCheck();
   const submission = useDirectSubmission({
     userId: connectedUserId,
-    selectedTask,
+    currentTask,
     onSessionRejected: invalidateSession,
   });
+  // Frame cards and the inspector report `{ videoId, startMs }`; a KIS answer is one instant.
+  const openSubmissionDialog = submission.open;
+  const openSubmission = useCallback(
+    ({ videoId, startMs } = {}) => openSubmissionDialog({ video_id: videoId, timestamp_ms: startMs }),
+    [openSubmissionDialog],
+  );
 
   const trail = useEventTrail();
   const trailClose = trail.close;
@@ -84,17 +88,13 @@ const AppShell = ({
         <div className="workspace-panel">
           <SearchWorkspace
             isActive={true}
-            onOpenSubmission={connectedUserId ? submission.open : undefined}
-            isSubmissionOpening={submission.opening}
+            onOpenSubmission={connectedUserId ? openSubmission : undefined}
             userId={connectedUserId}
             topK={topK}
             setTopK={setTopK}
             onFrameClick={handleQueryFrameClick}
             onQueryChange={setActiveQuery}
             queryInputRef={queryInputRef}
-            selectedTask={selectedTask}
-            setSelectedTask={setSelectedTask}
-            evaluations={evaluations}
             onSessionRejected={invalidateSession}
           />
         </div>
@@ -108,19 +108,20 @@ const AppShell = ({
           initialTimestampMs={selectedFrame.initialTimestampMs}
           trailContext={selectedFrame.trailContext}
           eventTrail={{ ...trail, context: trail.context || selectedFrame.trailContext }}
-          onOpenSubmission={connectedUserId ? submission.open : undefined}
-          isSubmissionOpening={submission.opening}
+          onOpenSubmission={connectedUserId ? openSubmission : undefined}
           onClose={() => { trail.close(); setSelectedFrame(null); }}
         />
       )}
       {submission.dialog && (
         <SubmissionDialog
+          key={submission.dialog.id}
           task={submission.dialog.task}
-          initialValue={submission.dialog.value}
+          videoId={submission.dialog.videoId}
+          videoIdLocked={submission.dialog.videoIdLocked}
+          initialTimestampMs={submission.dialog.timestampMs}
           outcome={submission.dialog.outcome}
           errorMessage={submission.dialog.error}
           isSubmitting={submission.dialog.submitting}
-          onChange={submission.updateValue}
           onSubmit={submission.submit}
           onClose={submission.close}
         />
@@ -135,18 +136,14 @@ const AppContent = () => {
     connectedUserId,
     draftUserId,
     invalidateSession,
-    selectedTask,
-    evaluations,
-    setSelectedTask,
+    currentTask,
   } = useVbsSession();
   return (
     <AppShell
       connectedUserId={connectedUserId}
       draftUserId={draftUserId}
       invalidateSession={invalidateSession}
-      selectedTask={selectedTask}
-      evaluations={evaluations}
-      setSelectedTask={setSelectedTask}
+      currentTask={currentTask}
     />
   );
 };

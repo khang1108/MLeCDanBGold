@@ -1,3 +1,10 @@
+/**
+ * Operator identity, the server-held DRES session handshake and the current DRES task.
+ *
+ * Credentials and session tokens never reach the browser: the backend maps the
+ * operator id to its DRES login (`/dres/session/{user_id}`). Only the operator id
+ * is persisted in localStorage.
+ */
 import React, {
   createContext,
   useCallback,
@@ -8,14 +15,16 @@ import React, {
   useState,
 } from 'react';
 import {
-  connectVbsSession,
-  disconnectVbsSession,
-  getVbsSessionStatus,
-  getVbsEvaluations,
-} from '../../../api/vbs';
-import { DRES_LOG_STATUS_EVENT } from '../../../api/client';
+  connectDres,
+  disconnectDres,
+  getCurrentTask,
+  getDresSession,
+} from '../../../api/dres';
 
 export const VBS_USER_ID_STORAGE_KEY = 'hcmai_user_id';
+
+const SESSION_REJECTED_MESSAGE = 'DRES rejected this cached session. Connect the participant again before submitting.';
+const TASK_LOOKUP_FAILED_MESSAGE = 'Could not load the current DRES task.';
 
 const VbsSessionContext = createContext(null);
 
@@ -36,55 +45,46 @@ const writeStoredUserId = (value) => {
   }
 };
 
-/** Own the browser-safe participant identity and backend session handshake. */
+/** Own the browser-safe participant identity, backend session handshake and current task. */
 export const VbsSessionProvider = ({ children }) => {
   const [initialUserId] = useState(readStoredUserId);
   const [draftUserId, setDraftUserIdState] = useState(initialUserId);
   const [connectedUserId, setConnectedUserId] = useState('');
   const [connectionState, setConnectionState] = useState(initialUserId ? 'connecting' : 'editing');
   const [error, setError] = useState('');
-  const [dresLogStatus, setDresLogStatus] = useState(null);
-  const [evaluations, setEvaluations] = useState([]);
-  const [selectedTask, setSelectedTask] = useState(null);
+  const [currentTask, setCurrentTask] = useState(null);
+  const [taskError, setTaskError] = useState('');
   const requestGenerationRef = useRef(0);
+  const taskGenerationRef = useRef(0);
   const restorePromiseRef = useRef(null);
 
-  const refreshEvaluations = useCallback(async (userId = connectedUserId) => {
+  const clearTask = useCallback(() => {
+    ++taskGenerationRef.current;
+    setCurrentTask(null);
+    setTaskError('');
+  }, []);
+
+  const refreshTask = useCallback(async (userId = connectedUserId) => {
     const targetUserId = (userId || '').trim();
     if (!targetUserId) {
-      setEvaluations([]);
-      setSelectedTask(null);
-      return [];
+      clearTask();
+      return null;
     }
+    // Only the latest lookup may write: a slow answer for an old task must not win.
+    const generation = ++taskGenerationRef.current;
     try {
-      const data = await getVbsEvaluations(targetUserId);
-      const list = Array.isArray(data) ? data : [];
-      setEvaluations(list);
-      setSelectedTask((prev) => {
-        if (prev) {
-          const exists = list.some((e) =>
-            e.id === prev.evaluationId && e.taskTemplates.some((t) => t.name === prev.taskName)
-          );
-          if (exists) return prev;
-        }
-        const activeEval = list.find((e) => e.status === 'ACTIVE' && e.taskTemplates?.length > 0)
-          || list.find((e) => e.taskTemplates?.length > 0);
-        const first = activeEval?.taskTemplates?.[0];
-        if (!first) return null;
-        return {
-          evaluationId: activeEval.id,
-          evaluationName: activeEval.name,
-          taskName: first.name,
-          taskGroup: first.taskGroup,
-          taskType: first.taskType,
-          duration: first.duration,
-        };
-      });
-      return list;
-    } catch {
-      return [];
+      const task = await getCurrentTask(targetUserId);
+      if (taskGenerationRef.current !== generation) return null;
+      setCurrentTask(task);
+      setTaskError('');
+      return task;
+    } catch (taskLookupError) {
+      if (taskGenerationRef.current !== generation) return null;
+      setCurrentTask(null);
+      setTaskError(taskLookupError?.message || TASK_LOOKUP_FAILED_MESSAGE);
+      return null;
     }
-  }, [connectedUserId]);
+  }, [connectedUserId, clearTask]);
 
   const setDraftUserId = useCallback((value) => {
     setDraftUserIdState(String(value ?? ''));
@@ -100,13 +100,12 @@ export const VbsSessionProvider = ({ children }) => {
     setConnectionState('connecting');
     setError('');
     try {
-      const status = await connectVbsSession(userId);
+      const status = await connectDres(userId);
       if (!status.connected) throw new Error('The backend did not establish a DRES session.');
       if (requestGenerationRef.current !== generation) return false;
       setDraftUserIdState(userId);
       setConnectedUserId(userId);
       setConnectionState('connected');
-      setDresLogStatus(null);
       writeStoredUserId(userId);
       return true;
     } catch (connectError) {
@@ -126,19 +125,17 @@ export const VbsSessionProvider = ({ children }) => {
     setConnectedUserId('');
     setConnectionState('editing');
     setError('');
-    setDresLogStatus(null);
-    setEvaluations([]);
-    setSelectedTask(null);
+    clearTask();
     writeStoredUserId('');
     if (!userId) return;
 
     try {
-      await disconnectVbsSession(userId);
+      await disconnectDres(userId);
     } catch (disconnectError) {
       setConnectionState('error');
       setError(disconnectError.message || 'Could not clear the backend VBS session.');
     }
-  }, [connectedUserId]);
+  }, [connectedUserId, clearTask]);
 
   const invalidateSession = useCallback((userId) => {
     const rejectedUserId = typeof userId === 'string' ? userId.trim() : '';
@@ -147,32 +144,17 @@ export const VbsSessionProvider = ({ children }) => {
     ++requestGenerationRef.current;
     setConnectedUserId('');
     setConnectionState('editing');
-    setDresLogStatus(null);
-    setEvaluations([]);
-    setSelectedTask(null);
-    setError('DRES rejected this cached session. Connect the participant again before submitting.');
+    clearTask();
+    setError(SESSION_REJECTED_MESSAGE);
     writeStoredUserId('');
     return true;
-  }, [connectedUserId]);
+  }, [connectedUserId, clearTask]);
 
+  // Every successful connect or restore loads the task DRES is currently running.
   useEffect(() => {
-    const handleDresLogStatus = (event) => {
-      const { userId, status } = event.detail || {};
-      if (userId !== connectedUserId || (status !== 'sent' && status !== 'failed')) return;
-      setDresLogStatus(status);
-    };
-    window.addEventListener(DRES_LOG_STATUS_EVENT, handleDresLogStatus);
-    return () => window.removeEventListener(DRES_LOG_STATUS_EVENT, handleDresLogStatus);
-  }, [connectedUserId]);
-
-  useEffect(() => {
-    if (connectedUserId) {
-      refreshEvaluations(connectedUserId);
-    } else {
-      setEvaluations([]);
-      setSelectedTask(null);
-    }
-  }, [connectedUserId, refreshEvaluations]);
+    if (connectedUserId) refreshTask(connectedUserId);
+    else clearTask();
+  }, [connectedUserId, refreshTask, clearTask]);
 
   useEffect(() => {
     const storedUserId = initialUserId;
@@ -187,8 +169,8 @@ export const VbsSessionProvider = ({ children }) => {
     // operation so a disconnected participant is never connected twice.
     if (!restorePromiseRef.current) {
       restorePromiseRef.current = (async () => {
-        const status = await getVbsSessionStatus(storedUserId);
-        return status.connected ? status : connectVbsSession(storedUserId);
+        const status = await getDresSession(storedUserId);
+        return status.connected ? status : connectDres(storedUserId);
       })();
     }
     restorePromiseRef.current
@@ -199,7 +181,6 @@ export const VbsSessionProvider = ({ children }) => {
         setConnectedUserId(storedUserId);
         setConnectionState('connected');
         setError('');
-        setDresLogStatus(null);
         writeStoredUserId(storedUserId);
       })
       .catch((restoreError) => {
@@ -218,11 +199,9 @@ export const VbsSessionProvider = ({ children }) => {
     connectedUserId,
     connectionState,
     error,
-    dresLogStatus,
-    evaluations,
-    selectedTask,
-    setSelectedTask,
-    refreshEvaluations,
+    currentTask,
+    taskError,
+    refreshTask,
     connect,
     disconnect,
     invalidateSession,
@@ -232,11 +211,9 @@ export const VbsSessionProvider = ({ children }) => {
     connectedUserId,
     connectionState,
     error,
-    dresLogStatus,
-    evaluations,
-    selectedTask,
-    setSelectedTask,
-    refreshEvaluations,
+    currentTask,
+    taskError,
+    refreshTask,
     connect,
     disconnect,
     invalidateSession,
@@ -245,7 +222,7 @@ export const VbsSessionProvider = ({ children }) => {
   return <VbsSessionContext.Provider value={value}>{children}</VbsSessionContext.Provider>;
 };
 
-/** Read the current participant draft, handshake state, and connected identity. */
+/** Read the participant draft, handshake state, connected identity and current task. */
 export const useVbsSession = () => {
   const context = useContext(VbsSessionContext);
   return context || {};

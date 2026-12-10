@@ -7,9 +7,13 @@ const respond = (status, body) => global.fetch.mockResolvedValueOnce({
   json: async () => body,
 });
 
-describe('client structured errors', () => {
+describe('client', () => {
   beforeEach(() => {
     global.fetch = jest.fn();
+  });
+
+  afterEach(() => {
+    jest.resetAllMocks();
   });
 
   it('reads the Rust error envelope', async () => {
@@ -19,27 +23,31 @@ describe('client structured errors', () => {
     });
   });
 
-  afterEach(() => {
-    jest.resetAllMocks();
+  it('propagates a 409 code such as task_changed', async () => {
+    respond(409, { error: { code: 'task_changed', message: 'DRES moved on to task "k2"; check before submitting' } });
+    await expect(requestJson('/submit', { method: 'POST', body: {} })).rejects.toMatchObject({
+      status: 409, code: 'task_changed',
+    });
   });
 
-  test('propagates non-DRES structured error codes such as TRAIL_REVISION_CONFLICT', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 409,
-      headers: { get: () => null },
-      json: async () => ({
-        detail: {
-          code: 'TRAIL_REVISION_CONFLICT',
-          message: 'Expected trail revision 2 but session is at 3',
-        },
-      }),
-    });
+  it('falls back to the HTTP status without an envelope', async () => {
+    respond(502, { unexpected: true });
+    const error = await requestJson('/health').catch((e) => e);
+    expect(error.message).toBe('Request failed with HTTP 502');
+    expect(error.status).toBe(502);
+    expect(error.code).toBeUndefined();
+  });
 
-    await expect(requestJson('/api/v1/event-trail/s1/actions')).rejects.toMatchObject({
-      status: 409,
-      code: 'TRAIL_REVISION_CONFLICT',
-      message: 'Expected trail revision 2 but session is at 3',
-    });
+  it('reports a network failure as unreachable', async () => {
+    global.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(requestJson('/health')).rejects.toThrow('Could not reach the backend: Failed to fetch');
+  });
+
+  it('sends JSON bodies to the path under the base URL', async () => {
+    respond(200, { ok: true });
+    await expect(requestJson('/submit', { method: 'POST', body: { a: 1 } })).resolves.toEqual({ ok: true });
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toMatch(/\/submit$/);
+    expect(options).toMatchObject({ method: 'POST', body: '{"a":1}' });
   });
 });

@@ -4,14 +4,16 @@ import {
   VbsSessionProvider,
   useVbsSession,
 } from './VbsSessionContext';
-import { connectVbsSession, getVbsSessionStatus, getVbsEvaluations } from '../../../api/vbs';
+import { connectDres, getDresSession, getCurrentTask } from '../../../api/dres';
 
-jest.mock('../../../api/vbs', () => ({
-  connectVbsSession: jest.fn(),
-  disconnectVbsSession: jest.fn(),
-  getVbsSessionStatus: jest.fn(),
-  getVbsEvaluations: jest.fn().mockResolvedValue([]),
+jest.mock('../../../api/dres', () => ({
+  connectDres: jest.fn(),
+  disconnectDres: jest.fn(),
+  getDresSession: jest.fn(),
+  getCurrentTask: jest.fn(),
 }));
+
+const KIS_TASK = { evaluationId: 'eval-1', name: 'kis-1', taskGroup: 'KIS', taskType: 'KIS-V', duration: 300 };
 
 const Probe = () => {
   const session = useVbsSession();
@@ -21,8 +23,8 @@ const Probe = () => {
       <output data-testid="state">{session.connectionState}</output>
       <output data-testid="draft">{session.draftUserId}</output>
       <output data-testid="connected">{session.connectedUserId}</output>
-      <button type="button" onClick={() => session.connect()}>Connect participant</button>
-      <button type="button" onClick={() => session.invalidateSession('team-a')}>Invalidate cached session</button>
+      <output data-testid="task">{session.currentTask?.name || ''}</output>
+      <output data-testid="task-error">{session.taskError}</output>
     </div>
   );
 };
@@ -30,14 +32,14 @@ const Probe = () => {
 beforeEach(() => {
   localStorage.clear();
   jest.clearAllMocks();
-  getVbsEvaluations.mockResolvedValue([]);
+  getCurrentTask.mockResolvedValue(KIS_TASK);
 });
 
 afterEach(() => { delete window.vbsSessionProbe; });
 
 test('keeps the draft local until the backend handshake succeeds', async () => {
   let resolveConnect;
-  connectVbsSession.mockReturnValueOnce(new Promise((resolve) => { resolveConnect = resolve; }));
+  connectDres.mockReturnValueOnce(new Promise((resolve) => { resolveConnect = resolve; }));
   render(<VbsSessionProvider><Probe /></VbsSessionProvider>);
   act(() => window.vbsSessionProbe.setDraftUserId('team-a'));
 
@@ -53,22 +55,49 @@ test('keeps the draft local until the backend handshake succeeds', async () => {
   expect(localStorage.length).toBe(1);
 });
 
+test('loads the current DRES task after connecting', async () => {
+  connectDres.mockResolvedValueOnce({ user_id: 'team-a', connected: true });
+  render(<VbsSessionProvider><Probe /></VbsSessionProvider>);
+  act(() => window.vbsSessionProbe.setDraftUserId('team-a'));
+  await act(async () => { await window.vbsSessionProbe.connect(); });
+
+  await waitFor(() => expect(screen.getByTestId('task').textContent).toBe('kis-1'));
+  expect(getCurrentTask).toHaveBeenCalledWith('team-a');
+  expect(window.vbsSessionProbe.currentTask).toEqual(KIS_TASK);
+});
+
+test('a failed task lookup clears the task and keeps the reason', async () => {
+  connectDres.mockResolvedValueOnce({ user_id: 'team-a', connected: true });
+  getCurrentTask.mockRejectedValueOnce(Object.assign(new Error('no active task'), { code: 'no_active_task' }));
+  render(<VbsSessionProvider><Probe /></VbsSessionProvider>);
+  act(() => window.vbsSessionProbe.setDraftUserId('team-a'));
+  await act(async () => { await window.vbsSessionProbe.connect(); });
+
+  await waitFor(() => expect(screen.getByTestId('task-error').textContent).toBe('no active task'));
+  expect(screen.getByTestId('task').textContent).toBe('');
+
+  await act(async () => { await window.vbsSessionProbe.refreshTask(); });
+  expect(screen.getByTestId('task').textContent).toBe('kis-1');
+  expect(screen.getByTestId('task-error').textContent).toBe('');
+});
+
 test('revalidates a stored identity and reconnects if the cached backend session is absent', async () => {
   localStorage.setItem('hcmai_user_id', 'team-a');
-  getVbsSessionStatus.mockResolvedValueOnce({ user_id: 'team-a', connected: false });
-  connectVbsSession.mockResolvedValueOnce({ user_id: 'team-a', connected: true });
+  getDresSession.mockResolvedValueOnce({ user_id: 'team-a', connected: false });
+  connectDres.mockResolvedValueOnce({ user_id: 'team-a', connected: true });
 
   render(<VbsSessionProvider><Probe /></VbsSessionProvider>);
 
   expect(screen.getByTestId('state').textContent).toBe('connecting');
   await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('team-a'));
-  expect(getVbsSessionStatus).toHaveBeenCalledWith('team-a');
-  expect(connectVbsSession).toHaveBeenCalledWith('team-a');
+  expect(getDresSession).toHaveBeenCalledWith('team-a');
+  expect(connectDres).toHaveBeenCalledWith('team-a');
+  await waitFor(() => expect(screen.getByTestId('task').textContent).toBe('kis-1'));
 });
 
 test('retains a previously handshaken identity for history when reconnect fails', async () => {
   localStorage.setItem('hcmai_user_id', 'team-a');
-  getVbsSessionStatus.mockRejectedValueOnce(new Error('backend unavailable'));
+  getDresSession.mockRejectedValueOnce(new Error('backend unavailable'));
 
   render(<VbsSessionProvider><Probe /></VbsSessionProvider>);
 
@@ -80,47 +109,17 @@ test('retains a previously handshaken identity for history when reconnect fails'
 
 test('invalidates a rejected participant session and requires a later explicit connect', async () => {
   localStorage.setItem('hcmai_user_id', 'team-a');
-  getVbsSessionStatus.mockResolvedValueOnce({ user_id: 'team-a', connected: true });
+  getDresSession.mockResolvedValueOnce({ user_id: 'team-a', connected: true });
   render(<VbsSessionProvider><Probe /></VbsSessionProvider>);
 
   await waitFor(() => expect(screen.getByTestId('connected').textContent).toBe('team-a'));
-  expect(connectVbsSession).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByTestId('task').textContent).toBe('kis-1'));
+  expect(connectDres).not.toHaveBeenCalled();
   act(() => window.vbsSessionProbe.invalidateSession('team-a'));
 
   expect(screen.getByTestId('connected').textContent).toBe('');
   expect(screen.getByTestId('state').textContent).toBe('editing');
+  expect(screen.getByTestId('task').textContent).toBe('');
   expect(localStorage.getItem('hcmai_user_id')).toBeNull();
-  expect(connectVbsSession).not.toHaveBeenCalled();
+  expect(connectDres).not.toHaveBeenCalled();
 });
-
-test('fetches evaluations and sets the default selected task upon connection', async () => {
-  connectVbsSession.mockResolvedValueOnce({ user_id: 'team-a', connected: true });
-  getVbsEvaluations.mockResolvedValueOnce([
-    {
-      id: 'eval-123',
-      name: 'Evaluation Run 1',
-      status: 'ACTIVE',
-      taskTemplates: [
-        { name: 'task-1', taskGroup: 'KIS', taskType: 'KIS', duration: 300 },
-        { name: 'task-2', taskGroup: 'KIS', taskType: 'KIS', duration: 300 },
-      ],
-    },
-  ]);
-
-  render(<VbsSessionProvider><Probe /></VbsSessionProvider>);
-  act(() => window.vbsSessionProbe.setDraftUserId('team-a'));
-  await act(async () => { await window.vbsSessionProbe.connect(); });
-
-  await waitFor(() => {
-    expect(window.vbsSessionProbe.evaluations).toHaveLength(1);
-    expect(window.vbsSessionProbe.selectedTask).toEqual({
-      evaluationId: 'eval-123',
-      evaluationName: 'Evaluation Run 1',
-      taskName: 'task-1',
-      taskGroup: 'KIS',
-      taskType: 'KIS',
-      duration: 300,
-    });
-  });
-});
-

@@ -1,26 +1,40 @@
+/**
+ * KIS submission dialog: one `video_id` and one editable `timestamp_ms`, the
+ * current DRES task, and the outcome of the last `/submit`.
+ */
 import React, { useState } from 'react';
+import { outcomeText } from '../hooks/useDirectSubmission';
 
-const outcomeMessage = (outcome) => {
-  if (outcome?.message) return outcome.message;
-  if (outcome?.state === 'RECORDED') return 'Recorded by DRES.';
-  if (outcome?.state === 'NOT_RECORDED') return 'DRES did not record this answer.';
-  if (outcome?.state === 'UNKNOWN') return 'DRES outcome is unknown. Check DRES before submitting again.';
-  return '';
+const NON_NEGATIVE_INTEGER = /^\d+$/;
+
+/** Parse the timestamp field; `null` when it is not a non-negative safe integer. */
+export const parseTimestampMs = (text) => {
+  const trimmed = String(text ?? '').trim();
+  if (!NON_NEGATIVE_INTEGER.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) ? value : null;
 };
 
-/** Edit and send one temporary answer line without retaining it after close. */
+/** Edit and send one KIS answer without retaining it after close. */
 const SubmissionDialog = ({
-  task,
-  initialValue,
+  task = null,
+  videoId = '',
+  videoIdLocked = false,
+  initialTimestampMs = null,
   outcome = null,
   errorMessage = '',
   isSubmitting = false,
-  onChange,
   onSubmit,
   onClose,
 }) => {
-  const [value, setValue] = useState(initialValue ?? '');
-  const statusMessage = outcomeMessage(outcome);
+  const [videoText, setVideoText] = useState(videoId);
+  const [timestampText, setTimestampText] = useState(
+    initialTimestampMs === null ? '' : String(initialTimestampMs),
+  );
+  const timestampMs = parseTimestampMs(timestampText);
+  const currentVideoId = videoIdLocked ? videoId : videoText.trim();
+  const canSubmit = !isSubmitting && timestampMs !== null && currentVideoId.length > 0;
+  const statusMessage = outcomeText(outcome);
 
   return (
     <div className="submission-dialog-backdrop" onClick={onClose}>
@@ -33,9 +47,9 @@ const SubmissionDialog = ({
       >
         <header className="submission-dialog-header">
           <div>
-            <p className="submission-dialog-eyebrow">{task?.task_type || 'DRES task'}</p>
+            <p className="submission-dialog-eyebrow">{task?.taskType || 'DRES task'}</p>
             <h2 id="submission-dialog-title">Submit one answer</h2>
-            <p className="submission-dialog-task">{task?.task_name || 'Current DRES task'}</p>
+            <p className="submission-dialog-task">{task?.name ? `Task: ${task.name}` : 'No active task loaded'}</p>
           </div>
           <button
             aria-label="Close submission dialog"
@@ -50,29 +64,36 @@ const SubmissionDialog = ({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            onSubmit?.(value);
+            if (canSubmit) onSubmit?.({ videoId: currentVideoId, timestampMs });
           }}
         >
-          <label className="submission-dialog-label" htmlFor="submission-answer-line">
-            Answer
+          <label className="submission-dialog-label" htmlFor="submission-video-id">
+            Video id
           </label>
-          <textarea
-            autoFocus
-            id="submission-answer-line"
-            onChange={(event) => {
-              setValue(event.target.value);
-              onChange?.(event.target.value);
-            }}
-            placeholder="video_id,start_ms,end_ms or a text answer"
-            rows={3}
-            value={value}
+          <input
+            className="input-text"
+            id="submission-video-id"
+            onChange={(event) => setVideoText(event.target.value)}
+            readOnly={videoIdLocked}
+            value={videoIdLocked ? videoId : videoText}
           />
-          <p className="submission-dialog-hint">
-            One line only. A three-field video range is temporal; any other line is text.
-          </p>
+          <label className="submission-dialog-label" htmlFor="submission-timestamp-ms">
+            timestamp_ms
+          </label>
+          <input
+            autoFocus
+            className="input-text"
+            id="submission-timestamp-ms"
+            inputMode="numeric"
+            onChange={(event) => setTimestampText(event.target.value)}
+            value={timestampText}
+          />
+          {timestampMs === null && (
+            <p className="submission-dialog-hint">timestamp_ms must be a non-negative integer.</p>
+          )}
           {errorMessage && <p className="submission-dialog-error" role="alert">{errorMessage}</p>}
           {statusMessage && (
-            <p className={`submission-dialog-status ${outcome?.state?.toLowerCase() || ''}`} role="status">
+            <p className={`submission-dialog-status ${outcome?.state || ''}`} role="status">
               {statusMessage}
             </p>
           )}
@@ -80,7 +101,7 @@ const SubmissionDialog = ({
             <button className="submission-dialog-cancel" onClick={onClose} type="button">
               Close
             </button>
-            <button className="submission-dialog-submit" disabled={isSubmitting} type="submit">
+            <button className="submission-dialog-submit" disabled={!canSubmit} type="submit">
               {isSubmitting ? 'Sending…' : 'Submit'}
             </button>
           </footer>
