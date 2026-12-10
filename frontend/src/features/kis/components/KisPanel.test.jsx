@@ -1,228 +1,149 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import KisPanel from './KisPanel';
-import { kisImageAssetUrl } from '../../../api/kis';
+import { applyEventAction, createEventsState, fromHypothesis } from '../events';
 
-const STATE_WITH_E1_E2 = {
-  draft: '',
-  revision: 2,
-  currentIntent: {
-    revision: 2,
-    query_text: 'woman enters, then chef appears',
-    entities: [
-      { id: 'X1', kind: 'person', description: 'woman' },
-      { id: 'X2', kind: 'person', description: 'chef' },
-    ],
-    events: [
-      {
-        id: 'E1',
-        text: 'woman enters',
-        images: [{ asset_id: 'ast_e1_img', file_name: 'ref1.jpg' }],
-        bindings: [],
-      },
-      { id: 'E2', text: 'chef appears', images: [], bindings: [] },
-    ],
-    temporal_edges: [{ source: 'E1', target: 'E2', relation: 'before' }],
-  },
-  stagedImages: {},
-  pendingOperation: null,
-  isSearching: false,
-  error: null,
-  mode: 'live',
-};
+const TWO_EVENTS = applyEventAction(
+  fromHypothesis({
+    grounded: true,
+    events: [{ text: 'woman enters' }, { text: 'chef appears' }],
+  }),
+  { type: 'attach_image', event_id: 'E1', image: { id: 'img-1', dataUrl: 'data:image/png;base64,AAA' } },
+);
+const ONE_EVENT = fromHypothesis({ grounded: true, events: [{ text: 'woman enters the kitchen' }] });
 
-describe('KisPanel unified multimodal component', () => {
-  test('renders committed multimodal events without an Add Event button', () => {
-    // Add Event was removed; structural mutations are owned by Query Hypothesis Editor.
-    render(<KisPanel sessionState={STATE_WITH_E1_E2} onDraftChange={jest.fn()} />);
-    expect(screen.getByText('E1')).toBeTruthy();
-    expect(screen.getByText('E2')).toBeTruthy();
+describe('KisPanel', () => {
+  test('renders the editor with local events once they exist', () => {
+    render(<KisPanel eventsState={TWO_EVENTS} onDraftChange={jest.fn()} />);
+    expect(screen.getByTestId('query-hypothesis-editor')).toBeTruthy();
     expect(screen.getByText('woman enters')).toBeTruthy();
     expect(screen.getByText('chef appears')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /add event/i })).toBeNull();
+    expect(screen.queryByText(/Rev \d/)).toBeNull();
   });
 
-  test('asks for an event target when an image is attached without E# scope', async () => {
+  test('does not render the editor without events', () => {
+    render(<KisPanel eventsState={createEventsState()} />);
+    expect(screen.queryByTestId('query-hypothesis-editor')).toBeNull();
+  });
+
+  test('editor actions and undo go to onAction and onUndo', () => {
+    const onAction = jest.fn();
+    const onUndo = jest.fn();
+    const edited = applyEventAction(TWO_EVENTS, { type: 'edit', event_id: 'E2', text: 'chef cooks' });
+    render(<KisPanel eventsState={edited} onAction={onAction} onUndo={onUndo} />);
+
+    fireEvent.click(screen.getByTitle('Merge with E2'));
+    expect(onAction).toHaveBeenCalledWith({ type: 'merge', left_event_id: 'E1', right_event_id: 'E2' });
+
+    fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
+  test('the editor Search button calls onSearch', () => {
+    const onSearch = jest.fn();
+    render(<KisPanel eventsState={TWO_EVENTS} onSearch={onSearch} />);
+    const editor = screen.getByTestId('query-hypothesis-editor');
+    fireEvent.click(editor.querySelector('.query-search-btn'));
+    expect(onSearch).toHaveBeenCalledTimes(1);
+  });
+
+  test('asks for an event target when an image is attached with several events', () => {
     const file = new File(['png-bytes'], 'chef.png', { type: 'image/png' });
     const onAttachImage = jest.fn();
-    render(
-      <KisPanel
-        sessionState={STATE_WITH_E1_E2}
-        onDraftChange={jest.fn()}
-        onAttachImage={onAttachImage}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText(/attach image/i), { target: { files: [file] } });
+    render(<KisPanel eventsState={TWO_EVENTS} onAttachImage={onAttachImage} />);
+    fireEvent.change(screen.getByLabelText('Attach image'), { target: { files: [file] } });
     expect(screen.getByText(/attach image to/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'E1' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'E2' })).toBeTruthy();
     expect(onAttachImage).not.toHaveBeenCalled();
 
-    // Clicking E2 triggers onAttachImage
     fireEvent.click(screen.getByRole('button', { name: 'E2' }));
-    expect(onAttachImage).toHaveBeenCalledWith(file, 'E2');
+    expect(onAttachImage).toHaveBeenCalledWith('E2', file);
   });
 
-  test('initial image-only targets E1 directly', () => {
+  test('a single event is the attach target directly', () => {
     const file = new File(['png-bytes'], 'solo.png', { type: 'image/png' });
     const onAttachImage = jest.fn();
-    const initialState = {
-      draft: '',
-      revision: 0,
-      currentIntent: null,
-      stagedImages: {},
-      isSearching: false,
-      error: null,
-      mode: 'live',
-    };
-    render(<KisPanel sessionState={initialState} onAttachImage={onAttachImage} />);
-    fireEvent.change(screen.getByLabelText(/attach image/i), { target: { files: [file] } });
-    expect(onAttachImage).toHaveBeenCalledWith(file, 'E1');
+    render(<KisPanel eventsState={ONE_EVENT} onAttachImage={onAttachImage} />);
+    fireEvent.change(screen.getByLabelText('Attach image'), { target: { files: [file] } });
+    expect(onAttachImage).toHaveBeenCalledWith('E1', file);
   });
 
-  test('initial text+image targets one E1', () => {
-    const file = new File(['png-bytes'], 'kitchen.png', { type: 'image/png' });
+  test('attaching an image before events exist is disabled', () => {
     const onAttachImage = jest.fn();
-    const initialState = {
-      draft: 'woman enters the kitchen',
-      revision: 0,
-      currentIntent: null,
-      stagedImages: {},
-      isSearching: false,
-      error: null,
-      mode: 'live',
-    };
-    render(<KisPanel sessionState={initialState} onAttachImage={onAttachImage} />);
-    fireEvent.change(screen.getByLabelText(/attach image/i), { target: { files: [file] } });
-    expect(onAttachImage).toHaveBeenCalledWith(file, 'E1');
+    render(<KisPanel eventsState={createEventsState()} draft="woman enters" onAttachImage={onAttachImage} />);
+    expect(screen.getByLabelText('Attach image').disabled).toBe(true);
   });
 
-  test('E2: scoped draft + pasted image immediately targets E2', () => {
+  test('E2: scoped draft + pasted image targets E2', () => {
     const file = new File(['png-bytes'], 'pasted.png', { type: 'image/png' });
     const onAttachImage = jest.fn();
-    const stateWithE2Draft = {
-      ...STATE_WITH_E1_E2,
-      draft: 'E2: chef wears black hat',
-    };
-    render(<KisPanel sessionState={stateWithE2Draft} onAttachImage={onAttachImage} />);
+    render(<KisPanel eventsState={TWO_EVENTS} draft="E2: chef wears black hat" onAttachImage={onAttachImage} />);
 
-    const textarea = screen.getByPlaceholderText('Search or add another clue…');
-    fireEvent.paste(textarea, {
-      clipboardData: {
-        items: [{ type: 'image/png', getAsFile: () => file }],
-      },
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { items: [{ type: 'image/png', getAsFile: () => file }] },
     });
 
-    expect(onAttachImage).toHaveBeenCalledWith(file, 'E2');
+    expect(onAttachImage).toHaveBeenCalledWith('E2', file);
   });
 
-  test('renders persisted thumbnail URL pointing to kisImageAssetUrl(asset_id)', () => {
-    render(<KisPanel sessionState={STATE_WITH_E1_E2} />);
-    const img = screen.getByAltText('ref1.jpg');
-    expect(img).toBeTruthy();
-    expect(img.getAttribute('src')).toBe(kisImageAssetUrl('ast_e1_img'));
-  });
-
-  test('calls onRemoveImage when remove button on event image is clicked', () => {
+  test('renders event thumbnails from dataUrl and removes them by image id', () => {
     const onRemoveImage = jest.fn();
-    render(<KisPanel sessionState={STATE_WITH_E1_E2} onRemoveImage={onRemoveImage} />);
-    const removeBtn = screen.getByRole('button', { name: /remove image ref1.jpg/i });
-    fireEvent.click(removeBtn);
-    expect(onRemoveImage).toHaveBeenCalledWith('E1', 'ast_e1_img');
+    render(<KisPanel eventsState={TWO_EVENTS} onRemoveImage={onRemoveImage} />);
+    expect(screen.getByAltText('Reference img-1').getAttribute('src')).toBe('data:image/png;base64,AAA');
+
+    fireEvent.click(screen.getByRole('button', { name: /remove image img-1/i }));
+    expect(onRemoveImage).toHaveBeenCalledWith('E1', 'img-1');
   });
 
-  test('displays submit label Feedback when baseIntent is present and submitLabel is Search', () => {
-    // /llm-rewrite and patch_events labels have been removed from the composer.
-    // The only remaining dynamic label is Feedback when a base intent exists.
-    render(<KisPanel sessionState={STATE_WITH_E1_E2} />);
-    expect(screen.getByRole('button', { name: 'Feedback' })).toBeTruthy();
+  test('composer button analyzes a draft, and searches when the draft is empty', () => {
+    const { rerender } = render(<KisPanel eventsState={TWO_EVENTS} draft="a new query" />);
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeTruthy();
+
+    rerender(<KisPanel eventsState={TWO_EVENTS} draft="" />);
+    expect(screen.getAllByRole('button', { name: 'Search' }).length).toBeGreaterThan(0);
   });
 
-  test('displays submit label Search (not Update) for E#: prefixed draft without base intent', () => {
-    // patch_events Update label has been removed; E#: syntax is no longer interpreted.
-    const patchState = {
-      draft: 'E2: chef stirs soup',
-      revision: 0,
-      currentIntent: null,
-      stagedImages: {},
-      isSearching: false,
-      error: null,
-      mode: 'live',
-    };
-    render(<KisPanel sessionState={patchState} />);
-    // Without a base intent, the label remains 'Search'
-    expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy();
+  test('Enter in the composer submits the draft', () => {
+    const onSubmit = jest.fn();
+    render(<KisPanel eventsState={createEventsState()} draft="woman enters" onSubmit={onSubmit} />);
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   test('calls onReset when reset button is clicked', () => {
     const onReset = jest.fn();
-    render(<KisPanel sessionState={STATE_WITH_E1_E2} onReset={onReset} />);
+    render(<KisPanel eventsState={TWO_EVENTS} onReset={onReset} />);
     fireEvent.click(screen.getByRole('button', { name: /new search/i }));
     expect(onReset).toHaveBeenCalled();
   });
 
   test('renders collapse button when onCollapse is provided and calls it on click', () => {
     const onCollapse = jest.fn();
-    render(<KisPanel sessionState={STATE_WITH_E1_E2} onCollapse={onCollapse} />);
-    const collapseBtn = screen.getByRole('button', { name: /collapse kis search panel/i });
-    expect(collapseBtn).toBeTruthy();
-    fireEvent.click(collapseBtn);
+    render(<KisPanel eventsState={TWO_EVENTS} onCollapse={onCollapse} />);
+    fireEvent.click(screen.getByRole('button', { name: /collapse kis search panel/i }));
     expect(onCollapse).toHaveBeenCalledTimes(1);
   });
 
   test('renders HCMUS logo and MLeCDanBGold 2026 watermark in initial idle state', () => {
-    const initialState = {
-      draft: '',
-      revision: 0,
-      currentIntent: null,
-      stagedImages: {},
-      isSearching: false,
-      error: null,
-      mode: 'live',
-    };
-    render(<KisPanel sessionState={initialState} />);
-    const badge = screen.getByTestId('kis-watermark-badge');
-    expect(badge).toBeTruthy();
+    render(<KisPanel eventsState={createEventsState()} />);
+    expect(screen.getByTestId('kis-watermark-badge')).toBeTruthy();
     expect(screen.getByAltText(/HCMUS - Ho Chi Minh University of Science/i)).toBeTruthy();
     expect(screen.getByText(/MLeCDanBGold · 2026/i)).toBeTruthy();
   });
 
-  test('renders staged images strip in composer and allows removing', () => {
-    const onRemoveImage = jest.fn();
-    const stateWithStaged = {
-      draft: '',
-      revision: 0,
-      currentIntent: null,
-      stagedImages: {
-        E1: [{ asset_id: 'ast_staged_1', file_name: 'screenshot.png' }],
-      },
-      isSearching: false,
-      error: null,
-      mode: 'live',
-    };
-    render(<KisPanel sessionState={stateWithStaged} onRemoveImage={onRemoveImage} />);
-    const strip = screen.getByTestId('kis-composer-staged-strip');
-    expect(strip).toBeTruthy();
-    expect(screen.getByAltText('screenshot.png')).toBeTruthy();
-
-    const removeBtn = screen.getByRole('button', { name: /remove image ast_staged_1/i });
-    fireEvent.click(removeBtn);
-    expect(onRemoveImage).toHaveBeenCalledWith('E1', 'ast_staged_1');
-  });
-
-  test('pasting image onto panel container triggers onAttachImage', () => {
+  test('pasting an image onto the panel targets the only event', () => {
     const file = new File(['png-bytes'], 'panel-pasted.png', { type: 'image/png' });
     const onAttachImage = jest.fn();
-    render(<KisPanel sessionState={STATE_WITH_E1_E2} onAttachImage={onAttachImage} />);
+    render(<KisPanel eventsState={ONE_EVENT} onAttachImage={onAttachImage} />);
 
-    const panel = screen.getByTestId('kis-panel');
-    fireEvent.paste(panel, {
-      clipboardData: {
-        items: [{ type: 'image/png', getAsFile: () => file }],
-      },
+    fireEvent.paste(screen.getByTestId('kis-panel'), {
+      clipboardData: { items: [{ type: 'image/png', getAsFile: () => file }] },
     });
 
-    expect(onAttachImage).toHaveBeenCalledWith(file, 'E1');
+    expect(onAttachImage).toHaveBeenCalledWith('E1', file);
+  });
+
+  test('shows the error', () => {
+    render(<KisPanel eventsState={createEventsState()} error="LLM unavailable" />);
+    expect(screen.getByRole('alert').textContent).toContain('LLM unavailable');
   });
 });
-

@@ -1,83 +1,40 @@
-import React, { useCallback } from "react";
+import React from "react";
 import FrameCard from "./FrameCard";
 import GifLoaderOverlay from "../../search/components/GifLoaderOverlay";
 import HcmusWatermarkBadge from "./HcmusWatermarkBadge";
 
+const SCORE_DECIMALS = 3;
+const MS_PER_SECOND = 1000;
+const LATENCY_DECIMALS = 2;
+
 export const formatLatencySeconds = (val) => {
   if (typeof val !== 'number' || !Number.isFinite(val)) return '';
-  return (val / 1000).toFixed(2) + 's';
+  return (val / MS_PER_SECOND).toFixed(LATENCY_DECIMALS) + 's';
 };
 
-// Keeps result, loading, error, warning, and welcome states in one result feature.
+const eventTextAt = (events, index) => {
+  const item = events?.[index];
+  return typeof item === 'string' ? item : (item?.text || null);
+};
+
+/**
+ * Ranked `/search` paths, one row per path: rank, `video_id`, score and one
+ * card per event (`frame_ids[i]` at `timestamps_ms[i]`). Also owns the loading,
+ * error and empty states. Trail controls live in the inspector modal, not here.
+ */
 const FramesBox = ({
-  results,
+  paths = [],
   isLoading,
   error,
   latencyMs,
-  warnings = [],
   events = [],
-  onFrameClick,
+  onOpenFrame,
   onOpenSubmission,
   isSubmissionOpening = false,
-  getFrameClassName,
-  getFrameAnnotation,
   gridSize = 'normal',
-  eventTrail = null,
-  eventTrailContext = null,
 }) => {
-  const activeTrailSession = eventTrail?.session;
-  const isTrailPending = Boolean(eventTrail?.pending);
-
-  const handleStartTrail = useCallback(async (resultItem) => {
-    if (!eventTrailContext?.snapshotId || !resultItem?.result_id) return null;
-    const ctx = {
-      snapshotId: eventTrailContext.snapshotId,
-      resultId: resultItem.result_id,
-      kisRevision: eventTrailContext.kisRevision,
-      events: eventTrailContext.events,
-      searchSessionId: eventTrailContext.searchSessionId,
-    };
-    const session = await eventTrail?.open?.(ctx);
-    if (session && onFrameClick) {
-      const activePath = Array.isArray(session.path) && session.path.length > 0
-        ? session.path
-        : (Array.isArray(session.last_valid_path) && session.last_valid_path.length > 0
-            ? session.last_valid_path
-            : null);
-      const firstCandidate = activePath?.[0];
-      const targetFrameId = firstCandidate?.frame_id || (Array.isArray(resultItem.frame_ids) && resultItem.frame_ids[0]) || resultItem.frame_id;
-      const targetTimestamp = firstCandidate?.timestamp_ms ?? (Array.isArray(resultItem.timestamps_ms) && resultItem.timestamps_ms[0]) ?? resultItem.timestamp_ms;
-      const eventItem = events?.[0];
-      const eventText = typeof eventItem === 'string'
-        ? eventItem
-        : (eventItem?.text || eventItem?.canonical_text || null);
-
-      const frameToOpen = {
-        ...resultItem,
-        frame_id: targetFrameId,
-        timestamp_ms: targetTimestamp,
-        event_index: 0,
-        eventIndex: 0,
-        event_label: 'E1',
-        eventLabel: 'E1',
-        event_text: eventText,
-        eventText: eventText,
-      };
-      onFrameClick(frameToOpen);
-    }
-    return session;
-  }, [eventTrailContext, eventTrail, onFrameClick, events]);
-
-  const handleClearAnchor = useCallback(async (resultItem, eventLabel) => {
-    if (!resultItem || !eventLabel) return;
-    await eventTrail?.act?.({ type: 'clear_anchor', event_id: eventLabel });
-  }, [eventTrail]);
-
   const hasSearched = latencyMs !== null || error !== null;
   const hasLatency = latencyMs !== null && latencyMs !== undefined;
-  const structuredLatency = typeof latencyMs === "object" && latencyMs !== null;
-  const totalMs = structuredLatency ? latencyMs.total_ms : latencyMs;
-  const totalLatencySec = formatLatencySeconds(totalMs);
 
   return (
     <section className="frames-container">
@@ -89,176 +46,51 @@ const FramesBox = ({
           </div>
         </div>
       )}
-      {eventTrail?.error && (
-        <div className="error-alert trail-error-alert" role="alert">
-          <div className="error-details">
-            <h4 className="error-title">Hypothesis Explorer Notice</h4>
-            <p className="error-message">{eventTrail.error}</p>
-          </div>
-        </div>
-      )}
-      {!error && (!isLoading || results.length > 0) && hasLatency && (
+      {!error && (!isLoading || paths.length > 0) && hasLatency && (
         <div className="latency-banner">
           <div className="latency-summary">
-            Found <span className="latency-highlight">{results.length}</span>{" "}
-            frames in{" "}
-            <span className="latency-highlight">{totalLatencySec}</span>
+            Found <span className="latency-highlight">{paths.length}</span>{" "}
+            paths in{" "}
+            <span className="latency-highlight">{formatLatencySeconds(latencyMs)}</span>
           </div>
-          {structuredLatency && (
-            <div className="latency-stages">
-              <span className="latency-stage-item">
-                Query: {formatLatencySeconds(latencyMs.query_ms)}
-              </span>
-              <span className="latency-stage-divider">•</span>
-              <span className="latency-stage-item">
-                Retrieval: {formatLatencySeconds(latencyMs.retrieval_ms)}
-              </span>
-              <span className="latency-stage-divider">•</span>
-              <span className="latency-stage-item">
-                Alignment: {formatLatencySeconds(latencyMs.alignment_ms)}
-              </span>
-              <span className="latency-stage-divider">•</span>
-              <span className="latency-stage-item">
-                Materialize: {formatLatencySeconds(latencyMs.materialization_ms)}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-      {warnings.length > 0 && (
-        <div className="search-warning" role="status">
-          <span>Server note:</span>
-          <ul>
-            {warnings.map((warning, index) => (
-              <li key={`${warning}-${index}`}>{warning}</li>
-            ))}
-          </ul>
         </div>
       )}
       <div className="frames-scroll-region">
-        {(results.length > 0 || !error) &&
-          (results.length ? (
+        {(paths.length > 0 || !error) &&
+          (paths.length ? (
             <div className={`frames-grid size-${gridSize}`}>
-              {results.map((resultItem, index) => {
-                const isRowTrailActive = Boolean(
-                  resultItem?.result_id
-                  && activeTrailSession?.result_id
-                  && activeTrailSession.result_id === resultItem.result_id,
-                );
-
-                const activePath = isRowTrailActive
-                  ? (Array.isArray(activeTrailSession?.path) && activeTrailSession.path.length > 0
-                      ? activeTrailSession.path
-                      : (Array.isArray(activeTrailSession?.last_valid_path) && activeTrailSession.last_valid_path.length > 0
-                          ? activeTrailSession.last_valid_path
-                          : null))
-                  : null;
-
-                const frameIds = activePath && activePath.length > 0
-                  ? activePath.map((c) => c.frame_id)
-                  : (Array.isArray(resultItem.frame_ids) && resultItem.frame_ids.length > 0
-                    ? resultItem.frame_ids
-                    : [resultItem.frame_id]);
-                const timestampsMs = activePath && activePath.length > 0
-                  ? activePath.map((c) => c.timestamp_ms)
-                  : (Array.isArray(resultItem.timestamps_ms) && resultItem.timestamps_ms.length > 0
-                    ? resultItem.timestamps_ms
-                    : [resultItem.timestamp_ms]);
-                const hasMultipleEvents = frameIds.length > 1;
-
-
-                const rejectedCounts = isRowTrailActive && activeTrailSession ? (activeTrailSession.rejected_counts || {}) : {};
-                const canStartTrail = Boolean(eventTrailContext?.snapshotId && resultItem?.result_id);
-
+              {paths.map((path, index) => {
+                const rank = index + 1;
+                const frameIds = Array.isArray(path.frame_ids) ? path.frame_ids : [];
                 return (
                   <div
-                    key={`${resultItem.video_id}:${resultItem.result_id || frameIds.join("|")}:${index}`}
-                    className={`frames-result-row ${isRowTrailActive ? 'trail-row-active' : ''}`}
+                    key={`${path.video_id}:${rank}`}
+                    className="frames-result-row"
+                    data-testid="path-row"
                   >
-                    {(isRowTrailActive || canStartTrail) && (
-                      <div className="frames-row-header">
-                        <div className="frames-row-trail-bar">
-                        {isRowTrailActive && activeTrailSession ? (
-                          <div className="frames-row-trail-active-group">
-                            <span className="badge-trail-active">
-                              Explorer Rev {activeTrailSession.trail_revision}
-                            </span>
-                            {activeTrailSession.status === 'exhausted' && (
-                              <span className="badge-trail-exhausted">Exhausted</span>
-                            )}
-                            <button
-                              type="button"
-                              className="btn-trail-row-action btn-trail-undo"
-                              onClick={() => eventTrail.undo()}
-                              disabled={isTrailPending}
-                              title="Undo last Hypothesis Explorer action"
-                            >
-                              ↺ Undo
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-trail-row-action btn-trail-exit"
-                              onClick={() => eventTrail.close()}
-                              disabled={isTrailPending}
-                              title="Exit Hypothesis Explorer"
-                            >
-                              Exit Explorer
-                            </button>
-                          </div>
-                        ) : canStartTrail ? (
-                          <button
-                            type="button"
-                            className="btn-trail-row-start"
-                            onClick={() => handleStartTrail(resultItem)}
-                            disabled={isTrailPending}
-                            title="Explore timeline alignment with Hypothesis Explorer"
-                            aria-label="Hypothesis Explorer"
-                          >
-                            Explorer
-                          </button>
-                        ) : null}
-                      </div>
+                    <div className="frames-row-header">
+                      <span className="frames-row-rank">#{rank}</span>{" "}
+                      <span className="frames-row-video" title={path.video_id}>{path.video_id}</span>{" "}
+                      {Number.isFinite(path.score) && (
+                        <span className="frames-row-score">{path.score.toFixed(SCORE_DECIMALS)}</span>
+                      )}
                     </div>
-                  )}
-
                     <div className="frames-row-track">
-                      {frameIds.map((fId, eventIndex) => {
-                        const eventLabel = hasMultipleEvents ? `E${eventIndex + 1}` : 'E1';
-
-                        const rejectedCount = rejectedCounts[eventLabel] || 0;
-                        const timestampMs = timestampsMs[eventIndex] ?? resultItem.timestamp_ms;
-                        const eventItem = events?.[eventIndex];
-                        const eventText = typeof eventItem === 'string'
-                          ? eventItem
-                          : (eventItem?.text || eventItem?.canonical_text || null);
-                          
+                      {frameIds.map((frameId, eventIndex) => {
                         const eventFrame = {
-                          ...resultItem,
-                          frame_id: fId,
-                          frame_ids: frameIds,
-                          timestamps_ms: timestampsMs,
-                          timestamp_ms: timestampMs,
-                          event_index: eventIndex,
-                          eventIndex,
-                          event_label: eventLabel,
-                          eventLabel,
-                          event_text: eventText,
-                          eventText,
+                          frame_id: frameId,
+                          video_id: path.video_id,
+                          timestamp_ms: path.timestamps_ms?.[eventIndex],
+                          eventText: eventTextAt(events, eventIndex),
                         };
                         return (
                           <FrameCard
-                            key={fId}
+                            key={`${eventIndex}:${frameId}`}
                             frame={eventFrame}
-                            eventLabel={hasMultipleEvents ? eventLabel : null}
-                            events={events}
-                            className={getFrameClassName?.(eventFrame)}
-                            annotation={getFrameAnnotation?.(eventFrame)}
+                            eventLabel={`E${eventIndex + 1}`}
                             onOpenSubmission={onOpenSubmission}
                             isSubmissionOpening={isSubmissionOpening}
-                            onClick={() => onFrameClick(eventFrame)}
-                            showTrailActions={isRowTrailActive}
-                            isTrailPending={isTrailPending}
-                            onClearAnchor={() => handleClearAnchor(resultItem, eventLabel)}
+                            onClick={() => onOpenFrame?.(path, eventIndex)}
                           />
                         );
                       })}

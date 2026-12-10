@@ -4,9 +4,8 @@ import FrameCard from './FrameCard';
 
 test('does not expose submission while the participant is disconnected', () => {
   const frame = {
-    frame_id: 'internal-frame-1',
+    frame_id: 'L21_V001/0',
     video_id: 'L21_V001',
-    frame_idx: 17794,
     caption: 'A sample frame',
   };
   const onOpenSubmission = jest.fn();
@@ -18,13 +17,10 @@ test('does not expose submission while the participant is disconnected', () => {
 
 test('shows the video id and timestamp without embedding alignment accordion inside the card', () => {
   const frame = {
-    frame_id: 'representative-frame',
+    frame_id: 'L21_V001/1200',
     video_id: 'L21_V001',
-    frame_idx: 17794,
     score: 2.34567,
     timestamp_ms: 1200,
-    frame_ids: ['f1', 'f2'],
-    timestamps_ms: [1200, 2400],
     metadata: { caption: 'A sample frame' },
   };
   render(
@@ -46,7 +42,6 @@ test('shows a loading placeholder while page details are fetched', () => {
       frame={{
         frame_id: 'page-frame',
         video_id: 'L21_a_topic.video-1',
-        frame_idx: 1,
         timestamp_ms: 100,
       }}
       detailStatus="loading"
@@ -58,9 +53,8 @@ test('shows a loading placeholder while page details are fetched', () => {
 
 test('does not add answer-derived styling to a card', () => {
   const frame = {
-    frame_id: 'internal-frame-1',
+    frame_id: 'L21_V001/0',
     video_id: 'L21_V001',
-    frame_idx: 17794,
     caption: 'A sample frame',
   };
   const { container } = render(<FrameCard frame={frame} className="viewed" onClick={jest.fn()} />);
@@ -70,9 +64,8 @@ test('does not add answer-derived styling to a card', () => {
 
 test('opens direct submission with the canonical frame time and stops card propagation', () => {
   const frame = {
-    frame_id: 'internal-frame-12000',
+    frame_id: 'V01/12000',
     video_id: 'V01',
-    frame_idx: 4,
     timestamp_ms: 12_000,
   };
   const onOpenSubmission = jest.fn();
@@ -104,7 +97,7 @@ test('disables the frame action while the active DRES task is loading', () => {
 });
 
 test('freezes the canonical video and timestamp when display details differ', () => {
-  const frame = { frame_id: 'canonical-frame', video_id: 'V01', frame_idx: 3, timestamp_ms: 12_345 };
+  const frame = { frame_id: 'V01/12345', video_id: 'V01', timestamp_ms: 12_345 };
   const onOpenSubmission = jest.fn();
   render(
     <FrameCard

@@ -1,8 +1,7 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
 import { getCurrentDresTask, submitDresAnswer } from "./api/submissions";
-import { openEventTrail, getEventTrailAlternatives, closeEventTrail } from "./api/eventTrail";
 
 const jsonResponse = (payload, status = 200) => ({
   ok: status >= 200 && status < 300,
@@ -10,22 +9,15 @@ const jsonResponse = (payload, status = 200) => ({
   json: jest.fn().mockResolvedValue(payload),
 });
 
-jest.mock("./api/eventTrail", () => ({
-  openEventTrail: jest.fn(),
-  getEventTrail: jest.fn(),
-  getEventTrailAlternatives: jest.fn(),
-  actOnEventTrail: jest.fn(),
-  closeEventTrail: jest.fn(),
-}));
-
 jest.mock("./features/search/components/SearchWorkspace", () => (
-  function FakeUnifiedWorkspace({ onFrameClick, onOpenSubmission, userId, onQueryChange, onQueryRevisionChange, onEventTrailInvalidated, eventTrail }) {
+  function FakeUnifiedWorkspace({ onFrameClick, onOpenSubmission, userId, onQueryChange }) {
     const frame = {
-      frame_id: "f1",
+      frame_id: "V01/5000",
       video_id: "V01",
-      frame_idx: 125,
       timestamp_ms: 5000,
+      eventText: null,
     };
+    const path = { video_id: "V01", score: 0.9, frame_ids: ["V01/5000"], timestamps_ms: [5000] };
     return (
       <div>
         Unified search workspace
@@ -33,61 +25,10 @@ jest.mock("./features/search/components/SearchWorkspace", () => (
           type="button"
           onClick={() => onFrameClick({
             frame,
-            eventTrailContext: {
-              snapshotId: 'snap_1',
-              resultId: 'r_1',
-              kisRevision: 1,
-              events: [{ id: 'E1', text: 'woman enters' }],
-              searchSessionId: 'q1',
-            },
+            trailContext: { snapshotId: "snap_1", videoId: "V01", path, events: ["woman enters"] },
           })}
         >
           Open inspector
-        </button>
-        <button
-          type="button"
-          onClick={() => eventTrail?.open({
-            snapshotId: 'snap_1',
-            resultId: 'r_1',
-            kisRevision: 1,
-            events: [{ id: 'E1', text: 'woman enters' }],
-            searchSessionId: 'q1',
-          })}
-        >
-          Open EventTrail
-        </button>
-        <button
-          type="button"
-          onClick={() => onFrameClick({
-            frame: { ...frame, frame_id: 'f2', result_id: 'r_2' },
-            eventTrailContext: {
-              snapshotId: 'snap_1',
-              resultId: 'r_2',
-              kisRevision: 1,
-              events: [{ id: 'E1', text: 'woman enters' }],
-              searchSessionId: 'q1',
-            },
-          })}
-        >
-          Open inspector result 2
-        </button>
-        <button
-          type="button"
-          onClick={() => eventTrail?.open({
-            snapshotId: 'snap_1',
-            resultId: 'r_2',
-            kisRevision: 1,
-            events: [{ id: 'E1', text: 'woman enters' }],
-            searchSessionId: 'q1',
-          })}
-        >
-          Open EventTrail result 2
-        </button>
-        <button
-          type="button"
-          onClick={() => onEventTrailInvalidated?.()}
-        >
-          Invalidate trail
         </button>
         <button
           type="button"
@@ -97,18 +38,11 @@ jest.mock("./features/search/components/SearchWorkspace", () => (
         </button>
         <button
           type="button"
-          onClick={() => onQueryRevisionChange?.(7)}
-        >
-          Set active query revision
-        </button>
-        <button
-          type="button"
           onClick={() => onOpenSubmission?.({ videoId: 'V01', startMs: 5000, endMs: 5000 })}
         >
           Submit result to DRES
         </button>
         <output data-testid="query-user-id">{userId || ''}</output>
-        <output data-testid="active-trail-id">{eventTrail?.session?.session_id || ''}</output>
       </div>
     );
   }
@@ -320,125 +254,15 @@ test('leaves a failed session editable without persisting or using that identity
   expect(screen.queryByLabelText(/password|username|credential/i)).toBeNull();
 });
 
-test('manages EventTrail session lifecycle across inspector, modal close, result change, and replay', async () => {
-  openEventTrail.mockReset().mockResolvedValue({
-    session_id: 'trail_1',
-    result_id: 'r_1',
-    video_id: 'V01',
-    kis_revision: 1,
-    trail_revision: 0,
-    status: 'active',
-    path: [{ event_id: 'E1', frame_id: 'f1', frame_idx: 125, timestamp_ms: 5000 }],
-    last_valid_path: null,
-    approved_event_ids: [],
-    rejected_counts: {},
-    window: null,
-    submission_selection: null,
-    transition: null,
-  });
-  closeEventTrail.mockReset().mockResolvedValue();
-
+test('opens the inspector on the selected frame without the disconnected trail', async () => {
   render(<App />);
 
-  // 1. Open trail for result 1
-  fireEvent.click(screen.getByRole('button', { name: 'Open EventTrail' }));
-
-  await waitFor(() => expect(openEventTrail).toHaveBeenCalledTimes(1));
-  expect(openEventTrail).toHaveBeenCalledWith({
-    snapshotId: 'snap_1',
-    resultId: 'r_1',
-    expectedKisRevision: 1,
-    searchSessionId: 'q1',
-  }, expect.any(Object));
-
-  expect(await screen.findByText('trail_1')).toBeTruthy();
-
-  // Open inspector for result 1 while trail active
-  fireEvent.click(screen.getByRole('button', { name: 'Open inspector' }));
-  expect(await screen.findByRole('region', { name: /hypothesis explorer/i })).toBeTruthy();
-
-  // 2. Close modal with Escape -> session preserved, close not called
-  fireEvent.keyDown(window, { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('region', { name: /hypothesis explorer/i })).toBeNull());
-  expect(closeEventTrail).not.toHaveBeenCalled();
-
-  // 3. Reopen same result -> active session reused, openEventTrail NOT called again
-  fireEvent.click(screen.getByRole('button', { name: 'Open inspector' }));
-  expect(await screen.findByRole('region', { name: /hypothesis explorer/i })).toBeTruthy();
-  expect(openEventTrail).toHaveBeenCalledTimes(1);
-
-  openEventTrail.mockResolvedValueOnce({
-    session_id: 'trail_2',
-    result_id: 'r_2',
-    video_id: 'V01',
-    kis_revision: 1,
-    trail_revision: 0,
-    status: 'active',
-    path: [{ event_id: 'E1', frame_id: 'f2', frame_idx: 130, timestamp_ms: 5200 }],
-    last_valid_path: null,
-    approved_event_ids: [],
-    rejected_counts: {},
-    window: null,
-    submission_selection: null,
-    transition: null,
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Open EventTrail result 2' }));
-  await waitFor(() => {
-    expect(closeEventTrail).toHaveBeenCalledWith('trail_1', { expectedTrailRevision: 0 });
-    expect(openEventTrail).toHaveBeenCalledTimes(2);
-  });
-  expect(await screen.findByText('trail_2')).toBeTruthy();
-
-  // 5. Open inspector on result 2
-  fireEvent.click(screen.getByRole('button', { name: 'Open inspector result 2' }));
-  await screen.findByRole('region', { name: /hypothesis explorer/i });
-
-  // Click 'Exit' -> explicitly closes trail
-  const exitBtn = screen.getByRole('button', { name: /^exit$/i });
-  fireEvent.click(exitBtn);
-  await waitFor(() => {
-    expect(closeEventTrail).toHaveBeenCalledWith('trail_2', { expectedTrailRevision: 0 });
-    expect(screen.queryByRole('region', { name: /hypothesis explorer/i })).toBeNull();
-  });
+  fireEvent.click(screen.getByRole("button", { name: "Open inspector" }));
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Close popup" })).toBeTruthy();
+  expect(screen.getByText("V01")).toBeTruthy();
+  expect(screen.queryByRole('region', { name: /hypothesis explorer/i })).toBeNull();
 });
-
-test('forwards active query revision and explorer focus callback through App to the inspector', async () => {
-  openEventTrail.mockReset().mockResolvedValue({
-    session_id: 'trail_1',
-    result_id: 'r_1',
-    video_id: 'V01',
-    kis_revision: 1,
-    trail_revision: 0,
-    status: 'active',
-    path: [{ event_id: 'E1', frame_id: 'f1', frame_idx: 125, timestamp_ms: 5000 }],
-    last_valid_path: null,
-    approved_event_ids: [],
-    rejected_counts: {},
-    window: null,
-    submission_selection: null,
-    transition: null,
-  });
-  getEventTrailAlternatives.mockReset().mockResolvedValue({
-    alternatives: [{ alternative_id: 'opaque_alt', event_id: 'E1', path: [] }],
-  });
-
-  render(<App />);
-  fireEvent.click(screen.getByRole('button', { name: 'Set active query revision' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open EventTrail' }));
-  await screen.findByText('trail_1');
-  fireEvent.click(screen.getByRole('button', { name: 'Open inspector' }));
-
-  expect(await screen.findByTestId('trail-stale-query-notice')).toHaveTextContent(
-    /based on query revision 1/i,
-  );
-  fireEvent.click(screen.getByTestId('event-rail-item-E1'));
-  await waitFor(() => expect(getEventTrailAlternatives).toHaveBeenCalledWith(
-    'trail_1',
-    expect.objectContaining({ eventId: 'E1', expectedTrailRevision: 0, signal: expect.any(AbortSignal) }),
-  ));
-});
-
-
 
 test('keyboard shortcut Ctrl+I focuses User ID input', () => {
   render(<App />);

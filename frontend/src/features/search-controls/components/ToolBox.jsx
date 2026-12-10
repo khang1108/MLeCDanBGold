@@ -2,20 +2,18 @@ import React, { useEffect, useId, useState } from "react";
 import { useVbsSession } from "../../vbs/contexts/VbsSessionContext";
 import VbsTaskSelector from "../../vbs/components/VbsTaskSelector";
 import ManualVideoOpener from "./ManualVideoOpener";
+/** Number of ranked DP paths `/search` returns when the operator has not changed it. */
+export const DEFAULT_TOP_PATHS = 20;
 const TOP_K_MIN = 1;
 const NOOP = () => {};
 
 /**
- * User-tunable search controls with direct numeric input and quick presets.
+ * User-tunable search controls: number of returned paths (`top_paths`), frame
+ * card size, the current DRES task and the manual video opener.
  */
 const ToolBox = ({
   topK,
   setTopK,
-  useDense = true,
-  setUseDense = NOOP,
-  useBm25 = true,
-  setUseBm25 = NOOP,
-  showRetrievalSources = true,
   evaluations: propEvaluations,
   selectedTask: propSelectedTask,
   setSelectedTask: propSetSelectedTask,
@@ -39,7 +37,7 @@ const ToolBox = ({
   const commitTopKValue = (val) => {
     let num = parseInt(val, 10);
     if (Number.isNaN(num)) {
-      num = topK || 20;
+      num = topK || DEFAULT_TOP_PATHS;
     }
     const normalized = Math.max(TOP_K_MIN, num);
     setTopK(normalized);
@@ -72,7 +70,7 @@ const ToolBox = ({
         <div className="toolbox-section">
           <div className="toolbox-label-row toolbox-top-k-row">
             <label htmlFor={topKInputId} className="toolbox-label">
-              Top-K results
+              Top paths
             </label>
           <input
             id={topKInputId}
@@ -83,8 +81,8 @@ const ToolBox = ({
             onKeyDown={handleTopKKeyDown}
             onBlur={handleTopKBlur}
             className="toolbox-number-input toolbox-top-k-input"
-            placeholder="20"
-            aria-label="Top-K value"
+            placeholder={String(DEFAULT_TOP_PATHS)}
+            aria-label="Top paths value"
           />
         </div>
       </div>
@@ -123,45 +121,6 @@ const ToolBox = ({
           </button>
         </div>
       </div>
-
-      {showRetrievalSources && (
-        <fieldset className="toolbox-section toolbox-retrieval-section">
-          <legend className="toolbox-label">Retrieval sources</legend>
-          <div className="toolbox-toggle-list">
-            <label className="toolbox-toggle-row">
-              <span className="toolbox-toggle-copy">
-                <span className="toolbox-toggle-name">Dense</span>
-                <span className="toolbox-toggle-description">Semantic matching</span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="toolbox-switch"
-                checked={useDense}
-                onChange={(event) => setUseDense(event.target.checked)}
-                disabled={useDense && !useBm25}
-                aria-label="Use Dense retrieval"
-              />
-            </label>
-
-            <label className="toolbox-toggle-row">
-              <span className="toolbox-toggle-copy">
-                <span className="toolbox-toggle-name">BM25</span>
-                <span className="toolbox-toggle-description">Lexical matching</span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="toolbox-switch"
-                checked={useBm25}
-                onChange={(event) => setUseBm25(event.target.checked)}
-                disabled={useBm25 && !useDense}
-                aria-label="Use BM25 retrieval"
-              />
-            </label>
-          </div>
-        </fieldset>
-      )}
 
       <div className="toolbox-section toolbox-task-section">
         <VbsTaskSelector

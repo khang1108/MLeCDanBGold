@@ -5,14 +5,14 @@ import ToolBox from './ToolBox';
 const renderToolBox = (props) => render(<ToolBox {...props} />);
 
 describe('ToolBox component', () => {
-  test('renders an inline Top-K number input without stepper controls, presets, or a slider', () => {
+  test('renders an inline Top paths number input without stepper controls, presets, or a slider', () => {
     const setTopK = jest.fn();
     renderToolBox({ topK: 20, setTopK });
 
-    expect(screen.getByText('Top-K results')).toBeTruthy();
+    expect(screen.getByText('Top paths')).toBeTruthy();
     expect(screen.queryByRole('slider')).toBeNull();
 
-    const numberInput = screen.getByLabelText(/top-k value/i);
+    const numberInput = screen.getByLabelText(/top paths value/i);
     expect(numberInput).toBeTruthy();
     expect(numberInput.value).toBe('20');
     expect(numberInput.max).toBe('');
@@ -29,7 +29,7 @@ describe('ToolBox component', () => {
     const setTopK = jest.fn();
     renderToolBox({ topK: 20, setTopK });
 
-    const numberInput = screen.getByLabelText(/top-k value/i);
+    const numberInput = screen.getByLabelText(/top paths value/i);
     fireEvent.change(numberInput, { target: { value: '10000' } });
     expect(setTopK).toHaveBeenCalledWith(10000);
 
@@ -38,42 +38,11 @@ describe('ToolBox component', () => {
     expect(setTopK).toHaveBeenCalledWith(10000);
   });
 
-  test('renders accessible Dense and BM25 switches', () => {
-    const setUseDense = jest.fn();
-    const setUseBm25 = jest.fn();
-    renderToolBox({
-      topK: 20,
-      setTopK: jest.fn(),
-      useDense: true,
-      setUseDense,
-      useBm25: true,
-      setUseBm25,
-    });
+  test('does not render Dense or BM25 retrieval source switches', () => {
+    renderToolBox({ topK: 20, setTopK: jest.fn() });
 
-    const dense = screen.getByRole('switch', { name: /use dense retrieval/i });
-    const bm25 = screen.getByRole('switch', { name: /use bm25 retrieval/i });
-    expect(dense.checked).toBe(true);
-    expect(bm25.checked).toBe(true);
-
-    fireEvent.click(dense);
-    fireEvent.click(bm25);
-    expect(setUseDense).toHaveBeenCalledWith(false);
-    expect(setUseBm25).toHaveBeenCalledWith(false);
-  });
-
-  test('does not allow the only enabled retrieval source to be disabled', () => {
-    renderToolBox({
-      topK: 20,
-      setTopK: jest.fn(),
-      useDense: true,
-      setUseDense: jest.fn(),
-      useBm25: false,
-      setUseBm25: jest.fn(),
-    });
-
-    expect(screen.getByRole('switch', { name: /use dense retrieval/i }).disabled).toBe(true);
-    expect(screen.getByRole('switch', { name: /use bm25 retrieval/i }).disabled).toBe(false);
-    expect(screen.queryByText(/at least one source/i)).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText(/retrieval sources/i)).toBeNull();
   });
 
   test('does not render the retired submission files panel in the Query sidebar', () => {

@@ -2,105 +2,62 @@ import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import QueryHypothesisEditor, { computeTextBoundaries } from './QueryHypothesisEditor';
 
+import { fromHypothesis, applyEventAction } from '../events';
+
 describe('QueryHypothesisEditor component', () => {
-  const baseIntent = {
-    revision: 1,
-    query_text: 'người đàn ông đi vào quán cà phê',
-    language: 'vi',
+  const baseState = fromHypothesis({
+    grounded: true,
     events: [
-      {
-        id: 'E1',
-        text: 'người đàn ông đi vào',
-        origin: 'source',
-        source_provenance: { start_char: 0, end_char: 20 },
-      },
-      {
-        id: 'E2',
-        text: 'quán cà phê',
-        origin: 'source',
-        source_provenance: { start_char: 21, end_char: 32 },
-      },
+      { text: 'người đàn ông đi vào', start_char: 0, end_char: 20 },
+      { text: 'quán cà phê', start_char: 21, end_char: 32 },
     ],
-  };
+  });
 
-  test('renders canonical query, revision badge, and events', () => {
-    render(
-      <QueryHypothesisEditor
-        intent={baseIntent}
-        canUndo={false}
-      />
-    );
+  const withImages = (images) => images.reduce(
+    (state, image) => applyEventAction(state, { type: 'attach_image', event_id: 'E1', image }),
+    fromHypothesis({ grounded: true, events: [{ text: 'person enters room' }] }),
+  );
 
-    expect(screen.getByText(/Rev 1/i)).toBeInTheDocument();
-    expect(screen.getByText(/VI/i)).toBeInTheDocument();
-    expect(screen.getByText(/người đàn ông đi vào quán cà phê/i)).toBeInTheDocument();
+  test('renders the events without a revision badge or preview controls', () => {
+    render(<QueryHypothesisEditor state={baseState} />);
+
     expect(screen.getByText('người đàn ông đi vào')).toBeInTheDocument();
     expect(screen.getByText('quán cà phê')).toBeInTheDocument();
+    expect(screen.queryByText(/Rev \d/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /apply$/i })).toBeNull();
+    expect(screen.queryByTestId('not-grounded-note')).toBeNull();
   });
 
-  test('apply split commits preview but does not call search automatically', async () => {
-    const props = {
-      intent: baseIntent,
-      preview: {
-        base_revision: 1,
-        intent: {
-          revision: 2,
-          events: [
-            { id: 'E1', text: 'người đàn ông' },
-            { id: 'E2', text: 'đi vào' },
-            { id: 'E3', text: 'quán cà phê' },
-          ],
-        },
-      },
-      onCommit: jest.fn(),
-      onSearch: jest.fn(),
-      onCancelPreview: jest.fn(),
-    };
-
-    render(<QueryHypothesisEditor {...props} />);
-
-    const applyBtn = screen.getByRole('button', { name: /apply/i });
-    expect(applyBtn).toBeInTheDocument();
-
-    fireEvent.click(applyBtn);
-
-    expect(props.onCommit).toHaveBeenCalledTimes(1);
-    expect(props.onSearch).not.toHaveBeenCalled();
+  test('renders nothing when there are no events', () => {
+    const { container } = render(<QueryHypothesisEditor state={{ events: [], history: [] }} />);
+    expect(container.firstChild).toBeNull();
   });
 
-  test('cancel preview triggers onCancelPreview', async () => {
-    const props = {
-      intent: baseIntent,
-      preview: {
-        base_revision: 1,
-        intent: { revision: 2, events: [] },
-      },
-      onCancelPreview: jest.fn(),
-    };
-
-    render(<QueryHypothesisEditor {...props} />);
-
-    const cancelBtn = screen.getByRole('button', { name: /cancel/i });
-    fireEvent.click(cancelBtn);
-
-    expect(props.onCancelPreview).toHaveBeenCalledTimes(1);
+  test('shows a not-grounded note for a single whole-query fallback event', () => {
+    render(<QueryHypothesisEditor state={{ events: [{ id: 'E1', text: 'whole query', images: [] }], grounded: false, history: [] }} />);
+    expect(screen.getByTestId('not-grounded-note').textContent).toMatch(/not grounded \(whole query\)/);
   });
 
-  test('renders stale results notice when isResultsStale is true', async () => {
+  test('Search runs only on the explicit button and shows progress', () => {
     const onSearch = jest.fn();
+    const { rerender } = render(<QueryHypothesisEditor state={baseState} onSearch={onSearch} />);
 
-    render(
-      <QueryHypothesisEditor
-        intent={baseIntent}
-        isResultsStale={true}
-        onSearch={onSearch}
-      />
-    );
-
-    expect(screen.getByTestId('stale-results-notice')).toBeInTheDocument();
-    const searchBtn = screen.getByRole('button', { name: /^search$/i });
-    fireEvent.click(searchBtn);
+    fireEvent.click(screen.getByRole('button', { name: /^search$/i }));
     expect(onSearch).toHaveBeenCalledTimes(1);
+
+    rerender(<QueryHypothesisEditor state={baseState} onSearch={onSearch} isSearching />);
+    expect(screen.getByRole('button', { name: /searching/i })).toBeDisabled();
+  });
+
+  test('Undo is enabled only with local history and calls onUndo', () => {
+    const onUndo = jest.fn();
+    const { rerender } = render(<QueryHypothesisEditor state={baseState} onUndo={onUndo} />);
+    expect(screen.getByRole('button', { name: /undo/i })).toBeDisabled();
+
+    const edited = applyEventAction(baseState, { type: 'edit', event_id: 'E1', text: 'x' });
+    rerender(<QueryHypothesisEditor state={edited} onUndo={onUndo} />);
+    fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
   });
 
   test.each([
@@ -108,11 +65,11 @@ describe('QueryHypothesisEditor component', () => {
       fireEvent.click(within(screen.getByTestId('hypothesis-event-E1')).getByTitle('Edit event text'));
       const input = screen.getByDisplayValue('người đàn ông đi vào');
       fireEvent.change(input, { target: { value: 'người đàn ông bước vào' } });
-      fireEvent.click(screen.getByRole('button', { name: /preview edit/i }));
+      fireEvent.click(screen.getByRole('button', { name: /apply edit/i }));
     }, { type: 'edit', event_id: 'E1', text: 'người đàn ông bước vào' }],
     ['split', () => {
       fireEvent.click(within(screen.getByTestId('hypothesis-event-E1')).getByTitle('Split this event into two sequential events'));
-      fireEvent.click(screen.getByRole('button', { name: /preview split/i }));
+      fireEvent.click(screen.getByRole('button', { name: /apply split/i }));
     }, expect.objectContaining({ type: 'split', event_id: 'E1', image_assignments: {} })],
     ['merge', () => {
       fireEvent.click(within(screen.getByTestId('hypothesis-event-E1')).getByTitle('Merge with E2'));
@@ -126,45 +83,47 @@ describe('QueryHypothesisEditor component', () => {
         target: { value: 'a new clue' },
       });
       fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
-    }, { type: 'add', position: 0, text: 'a new clue', images: [] }],
-  ])('emits the backend %s discriminator for direct editor actions', (_name, perform, expected) => {
-    const onPreviewAction = jest.fn();
-    render(<QueryHypothesisEditor intent={baseIntent} onPreviewAction={onPreviewAction} />);
+    }, { type: 'add', position: 0, text: 'a new clue' }],
+  ])('emits the %s action through onAction', (_name, perform, expected) => {
+    const onAction = jest.fn();
+    render(<QueryHypothesisEditor state={baseState} onAction={onAction} />);
 
     perform();
 
-    expect(onPreviewAction).toHaveBeenCalledWith(expected);
+    expect(onAction).toHaveBeenCalledWith(expected);
+  });
+
+  test('emitted actions are accepted by applyEventAction', () => {
+    const onAction = jest.fn();
+    render(<QueryHypothesisEditor state={baseState} onAction={onAction} />);
+    fireEvent.click(within(screen.getByTestId('hypothesis-event-E1')).getByTitle('Merge with E2'));
+
+    const next = applyEventAction(baseState, onAction.mock.calls[0][0]);
+    expect(next.events.map((e) => e.text)).toEqual(['người đàn ông đi vào quán cà phê']);
   });
 
   test('requires explicit left/right assignment for every split image and sends it', () => {
-    const onPreviewAction = jest.fn();
-    const intent = {
-      ...baseIntent,
-      events: [{
-        ...baseIntent.events[0],
-        text: 'person enters room',
-        images: [
-          { asset_id: 'asset-left' },
-          { asset_id: 'asset-right' },
-        ],
-      }],
-    };
+    const onAction = jest.fn();
+    const state = withImages([
+      { id: 'img-left', dataUrl: 'data:image/png;base64,AAA' },
+      { id: 'img-right', dataUrl: 'data:image/png;base64,BBB' },
+    ]);
 
-    render(<QueryHypothesisEditor intent={intent} onPreviewAction={onPreviewAction} />);
+    render(<QueryHypothesisEditor state={state} onAction={onAction} />);
     fireEvent.click(within(screen.getByTestId('hypothesis-event-E1')).getByTitle('Split this event into two sequential events'));
 
-    const previewSplit = screen.getByRole('button', { name: /preview split/i });
-    expect(previewSplit).toBeDisabled();
-    fireEvent.click(screen.getByLabelText('Assign asset-left to left child'));
-    fireEvent.click(screen.getByLabelText('Assign asset-right to right child'));
-    expect(previewSplit).not.toBeDisabled();
-    fireEvent.click(previewSplit);
+    const applySplit = screen.getByRole('button', { name: /apply split/i });
+    expect(applySplit).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Assign img-left to left child'));
+    fireEvent.click(screen.getByLabelText('Assign img-right to right child'));
+    expect(applySplit).not.toBeDisabled();
+    fireEvent.click(applySplit);
 
-    expect(onPreviewAction).toHaveBeenCalledWith(expect.objectContaining({
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({
       type: 'split',
       image_assignments: {
-        'asset-left': ['left'],
-        'asset-right': ['right'],
+        'img-left': ['left'],
+        'img-right': ['right'],
       },
     }));
   });
@@ -190,8 +149,8 @@ describe('QueryHypothesisEditor component', () => {
   });
 
   test('allows clicking interactive text boundaries to set split point', () => {
-    const onPreviewAction = jest.fn();
-    render(<QueryHypothesisEditor intent={baseIntent} onPreviewAction={onPreviewAction} />);
+    const onAction = jest.fn();
+    render(<QueryHypothesisEditor state={baseState} onAction={onAction} />);
 
     // Open split mode on E1: "người đàn ông đi vào"
     fireEvent.click(within(screen.getByTestId('hypothesis-event-E1')).getByTitle('Split this event into two sequential events'));
@@ -210,37 +169,26 @@ describe('QueryHypothesisEditor component', () => {
     expect(within(previewContainer).getByText('người')).toBeInTheDocument();
     expect(within(previewContainer).getByText('đàn ông đi vào')).toBeInTheDocument();
 
-    // Click Preview Split
-    fireEvent.click(screen.getByRole('button', { name: /preview split/i }));
+    fireEvent.click(screen.getByRole('button', { name: /apply split/i }));
 
-    expect(onPreviewAction).toHaveBeenCalledWith(expect.objectContaining({
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({
       type: 'split',
       event_id: 'E1',
       split_at: 6,
     }));
   });
 
-  test('renders attached event images with remove button and triggers onRemoveImage', () => {
+  test('renders attached event images from dataUrl and triggers onRemoveImage', () => {
     const onRemoveImage = jest.fn();
-    const intentWithImages = {
-      ...baseIntent,
-      events: [
-        {
-          ...baseIntent.events[0],
-          images: [{ asset_id: 'ast_test_img', filename: 'photo.jpg' }],
-        },
-      ],
-    };
+    const state = withImages([{ id: 'img-1', dataUrl: 'data:image/png;base64,AAA' }]);
 
-    render(<QueryHypothesisEditor intent={intentWithImages} onRemoveImage={onRemoveImage} />);
+    render(<QueryHypothesisEditor state={state} onRemoveImage={onRemoveImage} />);
 
-    expect(screen.getByTestId('event-image-ast_test_img')).toBeInTheDocument();
-    expect(screen.getByText('photo.jpg')).toBeInTheDocument();
+    expect(screen.getByTestId('event-image-img-1')).toBeInTheDocument();
+    expect(screen.getByAltText('Reference img-1').getAttribute('src')).toBe('data:image/png;base64,AAA');
 
-    const removeBtn = screen.getByRole('button', { name: /remove image photo\.jpg/i });
-    fireEvent.click(removeBtn);
+    fireEvent.click(screen.getByRole('button', { name: /remove image img-1/i }));
 
-    expect(onRemoveImage).toHaveBeenCalledWith('E1', 'ast_test_img');
+    expect(onRemoveImage).toHaveBeenCalledWith('E1', 'img-1');
   });
 });
-

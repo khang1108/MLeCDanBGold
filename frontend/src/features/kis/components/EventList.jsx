@@ -2,11 +2,10 @@ import React from 'react';
 import EventCard from './EventCard';
 
 /**
- * Render the sequence of committed events as interactive cards.
+ * Render the local event list as interactive cards; order is array order.
  */
 const EventList = ({
   events = [],
-  stagedImages = {},
   onEdit,
   onAddImage,
   onRemoveImage,
@@ -22,7 +21,6 @@ const EventList = ({
         <EventCard
           key={event.id}
           event={event}
-          stagedImages={stagedImages[event.id] || []}
           onEdit={onEdit}
           onAddImage={onAddImage}
           onRemoveImage={onRemoveImage}

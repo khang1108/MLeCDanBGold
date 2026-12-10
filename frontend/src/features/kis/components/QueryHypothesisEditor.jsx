@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import QueryHypothesisPreview from './QueryHypothesisPreview';
-import { kisImageAssetUrl } from '../../../api/kis';
+import { canUndo as canUndoEvents } from '../events';
+
+const SPLIT_SIDES = ['left', 'right'];
 
 /**
  * Compute valid interactive split boundaries in text (word boundaries or character boundaries).
@@ -59,25 +60,20 @@ export const computeTextBoundaries = (text) => {
 };
 
 /**
- * Structured editor for KIS Query Hypotheses.
- * Supports Split, Merge, Reorder, Edit, Add, and Undo operations
- * via preview and commit stages without automatically running search.
+ * Structured editor over the local events state (`features/kis/events.js`).
+ * Edit, Split, Merge, Reorder, Add and image actions are emitted through
+ * `onAction` exactly as `applyEventAction` accepts them; nothing runs a search
+ * except the explicit Search button.
  */
 const QueryHypothesisEditor = ({
-  intent,
-  preview = null,
-  pendingAction = null,
-  canUndo = false,
-  onPreviewAction,
-  onCommit,
-  onApplyPreview,
-  onCancelPreview,
+  state,
+  onAction,
   onUndo,
   onSearch,
-  isResultsStale = false,
-  disabled = false,
+  isSearching = false,
   onAttachImage,
   onRemoveImage,
+  disabled = false,
 }) => {
   const [editingEventId, setEditingEventId] = useState(null);
   const [editText, setEditText] = useState('');
@@ -89,9 +85,10 @@ const QueryHypothesisEditor = ({
   const [addingAtPosition, setAddingAtPosition] = useState(null);
   const [addText, setAddText] = useState('');
 
-  if (!intent) return null;
-
-  const events = intent.events || [];
+  const events = state?.events || [];
+  if (events.length === 0) return null;
+  const canUndo = canUndoEvents(state);
+  const isWholeQueryFallback = state.grounded === false && events.length === 1;
 
   const handleStartEdit = (event) => {
     setEditingEventId(event.id);
@@ -107,7 +104,7 @@ const QueryHypothesisEditor = ({
       event_id: eventId,
       text: editText.trim(),
     };
-    onPreviewAction?.(action);
+    onAction?.(action);
     setEditingEventId(null);
   };
 
@@ -134,9 +131,8 @@ const QueryHypothesisEditor = ({
     const event = events.find((candidate) => candidate.id === eventId);
     const imageAssignments = {};
     for (const image of event?.images || []) {
-      const assetId = typeof image === 'string' ? image : (image.asset_id || image.id);
-      if (assetId && splitImageAssignments[assetId]?.length) {
-        imageAssignments[assetId] = splitImageAssignments[assetId];
+      if (splitImageAssignments[image.id]?.length) {
+        imageAssignments[image.id] = splitImageAssignments[image.id];
       }
     }
     const action = {
@@ -145,7 +141,7 @@ const QueryHypothesisEditor = ({
       split_at: idx,
       image_assignments: imageAssignments,
     };
-    onPreviewAction?.(action);
+    onAction?.(action);
     setSplittingEventId(null);
     setSplitImageAssignments({});
   };
@@ -156,7 +152,7 @@ const QueryHypothesisEditor = ({
       left_event_id: leftEventId,
       right_event_id: rightEventId,
     };
-    onPreviewAction?.(action);
+    onAction?.(action);
   };
 
   const handleMove = (currentIndex, direction) => {
@@ -169,7 +165,7 @@ const QueryHypothesisEditor = ({
       type: 'reorder',
       event_ids: reordered.map((e) => e.id),
     };
-    onPreviewAction?.(action);
+    onAction?.(action);
   };
 
   const handleAdd = (position) => {
@@ -178,19 +174,10 @@ const QueryHypothesisEditor = ({
       type: 'add',
       position,
       text: addText.trim(),
-      images: [],
     };
-    onPreviewAction?.(action);
+    onAction?.(action);
     setAddingAtPosition(null);
     setAddText('');
-  };
-
-  const handleApply = () => {
-    if (onCommit) {
-      onCommit(pendingAction || preview);
-    } else if (onApplyPreview) {
-      onApplyPreview();
-    }
   };
 
   return (
@@ -203,16 +190,12 @@ const QueryHypothesisEditor = ({
         <div className="query-hypothesis-title-row">
           <div className="title-with-badges">
             <h3>Query Hypothesis</h3>
-            <span className="query-revision-badge">Rev {intent.revision}</span>
-            {intent.language && (
-              <span className="query-language-badge">{intent.language.toUpperCase()}</span>
-            )}
           </div>
         </div>
 
-        {intent.query_text && (
-          <p className="query-canonical-text" title="Original canonical query">
-            &ldquo;{intent.query_text}&rdquo;
+        {isWholeQueryFallback && (
+          <p className="query-canonical-text" data-testid="not-grounded-note">
+            not grounded (whole query)
           </p>
         )}
 
@@ -237,37 +220,20 @@ const QueryHypothesisEditor = ({
             <span className="btn-icon">+</span>
             <span>Add Event at Start</span>
           </button>
-        </div>
-      </div>
 
-      {isResultsStale && (
-        <div
-          className="query-hypothesis-stale-notice alert alert-warning"
-          data-testid="stale-results-notice"
-        >
-          <span>Query changed since last search. Results may be out of date.</span>
           {onSearch && (
             <button
               type="button"
-              className="btn btn-sm btn-warning query-stale-search-btn"
+              className="btn btn-sm btn-primary query-search-btn"
               onClick={onSearch}
-              disabled={disabled}
+              disabled={disabled || isSearching}
+              title="Search the collection with these events"
             >
-              Search
+              {isSearching ? 'Searching…' : 'Search'}
             </button>
           )}
         </div>
-      )}
-
-      {preview && (
-        <QueryHypothesisPreview
-          preview={preview}
-          currentIntent={intent}
-          onApply={handleApply}
-          onCancel={onCancelPreview}
-          disabled={disabled}
-        />
-      )}
+      </div>
 
       {addingAtPosition !== null && (
         <div className="query-event-inline-form adding-form">
@@ -308,35 +274,16 @@ const QueryHypothesisEditor = ({
         {events.map((event, index) => {
           const isEditing = editingEventId === event.id;
           const isSplitting = splittingEventId === event.id;
-          const originLabel =
-            event.origin === 'source'
-              ? 'Source'
-              : event.origin === 'user_override'
-              ? 'Edited'
-              : event.origin === 'user_added'
-              ? 'Added'
-              : event.origin || 'Source';
 
           return (
             <div
               key={event.id}
-              className={`query-hypothesis-event-item ${event.origin ? `origin-${event.origin}` : ''}`}
+              className="query-hypothesis-event-item"
               data-testid={`hypothesis-event-${event.id}`}
             >
               <div className="event-item-main">
                 <div className="event-item-header">
                   <span className="event-id-tag">{event.id}</span>
-                  <span className={`event-origin-pill pill-${event.origin || 'source'}`}>
-                    {originLabel}
-                  </span>
-                  {event.source_provenance && (
-                    <span
-                      className="event-provenance-info"
-                      title={`Characters ${event.source_provenance.start_char}..${event.source_provenance.end_char} in query`}
-                    >
-                      [{event.source_provenance.start_char}:{event.source_provenance.end_char}]
-                    </span>
-                  )}
                 </div>
 
                 {isEditing ? (
@@ -356,7 +303,7 @@ const QueryHypothesisEditor = ({
                         onClick={() => handleSaveEdit(event.id)}
                         disabled={disabled || !editText.trim()}
                       >
-                        Preview Edit
+                        Apply Edit
                       </button>
                       <button
                         type="button"
@@ -480,23 +427,23 @@ const QueryHypothesisEditor = ({
                       <fieldset className="split-image-assignments">
                         <legend>Assign each image to split children</legend>
                         {(event.images || []).map((image) => {
-                          const assetId = typeof image === 'string' ? image : (image.asset_id || image.id);
-                          const assigned = splitImageAssignments[assetId] || [];
+                          const imageId = image.id;
+                          const assigned = splitImageAssignments[imageId] || [];
                           return (
-                            <div key={assetId} className="split-image-assignment-row">
-                              <span>{assetId}</span>
-                              {['left', 'right'].map((side) => (
+                            <div key={imageId} className="split-image-assignment-row">
+                              <img src={image.dataUrl} alt={`Reference ${imageId}`} className="query-event-image-thumb" />
+                              {SPLIT_SIDES.map((side) => (
                                 <label key={side}>
                                   <input
                                     type="checkbox"
-                                    aria-label={`Assign ${assetId} to ${side} child`}
+                                    aria-label={`Assign ${imageId} to ${side} child`}
                                     checked={assigned.includes(side)}
                                     onChange={() => setSplitImageAssignments((previous) => {
-                                      const current = previous[assetId] || [];
+                                      const current = previous[imageId] || [];
                                       const next = current.includes(side)
                                         ? current.filter((value) => value !== side)
                                         : [...current, side];
-                                      return { ...previous, [assetId]: next };
+                                      return { ...previous, [imageId]: next };
                                     })}
                                     disabled={disabled}
                                   />
@@ -518,13 +465,10 @@ const QueryHypothesisEditor = ({
                           !splitIndex ||
                           parseInt(splitIndex, 10) <= 0 ||
                           parseInt(splitIndex, 10) >= event.text.length ||
-                          (event.images || []).some((image) => {
-                            const assetId = typeof image === 'string' ? image : (image.asset_id || image.id);
-                            return !assetId || !(splitImageAssignments[assetId] || []).length;
-                          })
+                          (event.images || []).some((image) => !(splitImageAssignments[image.id] || []).length)
                         }
                       >
-                        Preview Split
+                        Apply Split
                       </button>
                       <button
                         type="button"
@@ -541,25 +485,21 @@ const QueryHypothesisEditor = ({
                     <p className="event-item-text">{event.text}</p>
                     {Array.isArray(event.images) && event.images.length > 0 && (
                       <div className="query-event-images" data-testid={`event-images-${event.id}`}>
-                        {event.images.map((image, imgIdx) => {
-                          const assetId = typeof image === 'string' ? image : (image.asset_id || image.id);
-                          const fileName = typeof image === 'object' ? (image.filename || image.file_name || assetId) : assetId;
+                        {event.images.map((image) => {
+                          const label = `Reference ${image.id}`;
                           return (
-                            <div key={assetId || imgIdx} className="query-event-image-chip" data-testid={`event-image-${assetId}`}>
-                              {assetId && (
-                                <img
-                                  src={kisImageAssetUrl(assetId)}
-                                  alt={fileName}
-                                  className="query-event-image-thumb"
-                                />
-                              )}
-                              <span className="query-event-image-name">{fileName}</span>
+                            <div key={image.id} className="query-event-image-chip" data-testid={`event-image-${image.id}`}>
+                              <img
+                                src={image.dataUrl}
+                                alt={label}
+                                className="query-event-image-thumb"
+                              />
                               <button
                                 type="button"
                                 className="query-event-remove-image-btn"
-                                aria-label={`Remove image ${fileName}`}
-                                title={`Remove image ${fileName}`}
-                                onClick={() => onRemoveImage?.(event.id, assetId)}
+                                aria-label={`Remove image ${image.id}`}
+                                title={`Remove image ${image.id}`}
+                                onClick={() => onRemoveImage?.(event.id, image.id)}
                                 disabled={disabled}
                               >
                                 ×
@@ -597,7 +537,7 @@ const QueryHypothesisEditor = ({
                         input.onchange = (e) => {
                           const file = e.target.files?.[0];
                           if (file) {
-                            onAttachImage?.(file, event.id);
+                            onAttachImage?.(event.id, file);
                           }
                         };
                         input.click();

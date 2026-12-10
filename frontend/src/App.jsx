@@ -1,17 +1,12 @@
 /** Application shell composed from modular feature components. */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppHeader } from './features/header';
 import { ImageModal } from './features/frames';
 import { SearchWorkspace } from './features/search';
 import { useHealthCheck } from './features/health';
-import { useEventTrail } from './features/event-trail';
 import { VbsSessionProvider, useVbsSession } from './features/vbs/contexts/VbsSessionContext';
 import { SubmissionDialog, useDirectSubmission } from './features/submission';
-
-const eventTrailSelectionKey = (selection) => {
-  const c = selection?.eventTrailContext;
-  return c ? JSON.stringify([c.snapshotId, c.resultId, c.kisRevision]) : null;
-};
+import { DEFAULT_TOP_PATHS } from './features/search-controls/components/ToolBox';
 
 const AppShell = ({
   connectedUserId,
@@ -21,57 +16,24 @@ const AppShell = ({
   evaluations,
   setSelectedTask,
 }) => {
+  // Selection: { frame: {frame_id, video_id, timestamp_ms, eventText}, query, trailContext }
+  // from a result card, or { frame, initialTimestampMs } from the manual opener.
   const [selectedFrame, setSelectedFrame] = useState(null);
   const [activeQuery, setActiveQuery] = useState('');
   const [modalQuery, setModalQuery] = useState('');
-  const [activeQueryRevision, setActiveQueryRevision] = useState(null);
-  const [topK, setTopK] = useState(20);
-  const [eventTrailAnnotations, setEventTrailAnnotations] = useState({});
-  const eventTrailKeyRef = useRef(null);
+  const [topK, setTopK] = useState(DEFAULT_TOP_PATHS);
   const userIdInputRef = useRef(null);
   const queryInputRef = useRef(null);
   const { isHealthy, healthData } = useHealthCheck();
-  const eventTrail = useEventTrail();
-  const { close: closeEventTrailSession } = eventTrail;
   const submission = useDirectSubmission({
     userId: connectedUserId,
     selectedTask,
     onSessionRejected: invalidateSession,
   });
 
-  useEffect(() => {
-    const session = eventTrail.session;
-    if (!session) return;
-    const key = selectedFrame?.eventTrailContext
-      ? `${selectedFrame.eventTrailContext.snapshotId}:${session.result_id}`
-      : null;
-    if (!key) return;
-
-    if (session.status === 'exhausted') {
-      setEventTrailAnnotations((prev) => (prev[key] === 'exhausted' ? prev : { ...prev, [key]: 'exhausted' }));
-    } else if (session.status === 'active') {
-      setEventTrailAnnotations((prev) => (prev[key] === 'explored' ? prev : { ...prev, [key]: 'explored' }));
-    }
-  }, [eventTrail.session, selectedFrame]);
-
-  const handleEventTrailInvalidated = useCallback(async () => {
-    eventTrailKeyRef.current = null;
-    setEventTrailAnnotations({});
-    await closeEventTrailSession({ suppressError: true });
-  }, [closeEventTrailSession]);
-
   const handleQueryFrameClick = (selection) => {
-    const nextKey = eventTrailSelectionKey(selection);
-    if (!nextKey || (eventTrailKeyRef.current && eventTrailKeyRef.current !== nextKey)) {
-      eventTrailKeyRef.current = null;
-      closeEventTrailSession({ suppressError: true });
-    }
-    if (nextKey) {
-      eventTrailKeyRef.current = nextKey;
-    }
     setSelectedFrame(selection);
-    const frameObj = selection?.frame || selection;
-    const targetQuery = selection?.query || frameObj?.eventText || frameObj?.event_text;
+    const targetQuery = selection?.query || selection?.frame?.eventText;
     setModalQuery(targetQuery || activeQuery);
   };
 
@@ -98,16 +60,6 @@ const AppShell = ({
     return () => window.removeEventListener('keydown', handleGlobalKeyDown, true);
   }, []);
 
-  const workspaceEventTrail = useMemo(() => ({
-    ...eventTrail,
-    open: (ctx) => {
-      if (ctx?.snapshotId && ctx?.resultId) {
-        eventTrailKeyRef.current = eventTrailSelectionKey({ eventTrailContext: ctx });
-      }
-      return eventTrail.open(ctx);
-    },
-  }), [eventTrail]);
-
   return (
     <div className="app-wrapper">
       <AppHeader
@@ -132,11 +84,7 @@ const AppShell = ({
             setTopK={setTopK}
             onFrameClick={handleQueryFrameClick}
             onQueryChange={setActiveQuery}
-            onQueryRevisionChange={setActiveQueryRevision}
             queryInputRef={queryInputRef}
-            onEventTrailInvalidated={handleEventTrailInvalidated}
-            eventTrailAnnotations={eventTrailAnnotations}
-            eventTrail={workspaceEventTrail}
             selectedTask={selectedTask}
             setSelectedTask={setSelectedTask}
             evaluations={evaluations}
@@ -145,59 +93,21 @@ const AppShell = ({
         </div>
       </main>
 
-      {selectedFrame && (() => {
-        const inspectedCandidate = selectedFrame.frame || selectedFrame;
-        return (
-          <ImageModal
-            frame={inspectedCandidate}
-            events={
-              selectedFrame.events
-              || selectedFrame.frame?.events
-              || selectedFrame.eventTrailContext?.events?.map(
-                (event) => (typeof event === 'string' ? event : event?.text || event?.canonical_text || ''),
-              )
-              || []
-            }
-            query={modalQuery}
-            initialTimestampMs={selectedFrame.initialTimestampMs}
-            onOpenSubmission={connectedUserId ? submission.open : undefined}
-            isSubmissionOpening={submission.opening}
-            onClose={() => setSelectedFrame(null)}
-          eventTrail={selectedFrame.eventTrailContext ? {
-            context: selectedFrame.eventTrailContext,
-            state: eventTrail.session,
-            pending: eventTrail.pending,
-            error: eventTrail.error,
-            alternatives: eventTrail.alternatives,
-            previewAlternativeState: eventTrail.previewAlternativeState,
-            isLoadingAlternatives: eventTrail.isLoadingAlternatives,
-            focusedEventId: eventTrail.focusedEventId,
-            currentQueryRevision: activeQueryRevision ?? selectedFrame.eventTrailContext.kisRevision,
-            focusEvent: eventTrail.focusEvent,
-            previewAlternative: eventTrail.previewAlternative,
-            clearPreview: eventTrail.clearPreview,
-            keep: eventTrail.keep,
-            useAlternative: eventTrail.useAlternative,
-            rejectMode: eventTrail.rejectMode,
-            open: (ctx) => {
-              eventTrailKeyRef.current = eventTrailSelectionKey(selectedFrame);
-              return eventTrail.open(ctx || selectedFrame.eventTrailContext);
-            },
-            act: eventTrail.act,
-            undo: eventTrail.undo,
-            refresh: eventTrail.refresh,
-            close: async (options) => {
-              eventTrailKeyRef.current = null;
-              await eventTrail.close(options);
-            },
-            back: async () => {
-              setSelectedFrame(null);
-              eventTrailKeyRef.current = null;
-              await eventTrail.close({ suppressError: true });
-            },
-          } : undefined}
+      {selectedFrame && (
+        // The EventTrail is disconnected until it is rebuilt on /trail/decode
+        // over `trailContext`; the modal is a plain inspector meanwhile.
+        <ImageModal
+          frame={selectedFrame.frame}
+          events={selectedFrame.trailContext?.events || []}
+          query={modalQuery}
+          initialTimestampMs={selectedFrame.initialTimestampMs}
+          trailContext={selectedFrame.trailContext}
+          eventTrail={undefined}
+          onOpenSubmission={connectedUserId ? submission.open : undefined}
+          isSubmissionOpening={submission.opening}
+          onClose={() => setSelectedFrame(null)}
         />
-      ); })()}
+      )}
       {submission.dialog && (
         <SubmissionDialog
           task={submission.dialog.task}

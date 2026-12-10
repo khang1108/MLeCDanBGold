@@ -1,59 +1,56 @@
 import React, { useState, useRef } from 'react';
-import { parseComposerDraft } from '../parser';
-import { kisImageAssetUrl } from '../../../api/kis';
+
+/** Ignore a second attach of the same image fired by both paste handlers. */
+const ATTACH_DEBOUNCE_MS = 300;
+const DRAFT_EVENT_HEADER_REGEX = /^E([1-9]\d*):/;
 
 /**
- * Unified multimodal composer: textual instructions, staged images, preview, and dynamic action verbs.
+ * Query composer. A non-empty draft is submitted (Enter or the button) to build
+ * the event list: `E#:` blocks become events directly, free text goes to
+ * `/hypothesis`. With an empty draft and events present, the same button runs
+ * the search. Reference images attach to existing events only.
  */
 const QueryComposer = ({
   draft = '',
   onDraftChange,
   onSubmit,
   onAttachImage,
-  onRemoveImage,
-  baseIntent = null,
-  stagedImages = {},
+  events = [],
   isSearching = false,
+  isHypothesizing = false,
   disabled = false,
   inputRef,
   onFocus,
   onBlur,
   renderExtraActions,
-  submitLabel = 'Search',
-  placeholder = 'Search or add another clue…',
-  selectedContext = null,
-  onClearContext = null,
+  submitLabel = 'Analyze',
+  searchLabel = 'Search',
+  placeholder = 'Describe the scene, or write E1: … E2: …',
 }) => {
   const [pendingImageFile, setPendingImageFile] = useState(null);
   const localTextareaRef = useRef(null);
   const textareaRef = inputRef || localTextareaRef;
 
-  const events = Array.isArray(baseIntent?.events) ? baseIntent.events : [];
-  const hasStagedImages = Object.keys(stagedImages || {}).length > 0;
-  const preview = draft.trim() ? parseComposerDraft(draft, baseIntent) : null;
+  const isBusy = isSearching || isHypothesizing;
+  const canAttach = events.length > 0 && !isBusy && !disabled;
 
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      if (!isSearching && !disabled) {
+      if (!isBusy && !disabled) {
         onSubmit?.(event);
       }
     }
   };
 
-  const resolveTargetEventId = (file) => {
-    // If user clicked/selected a specific event context in the thread:
-    if (selectedContext?.eventId) {
-      return selectedContext.eventId;
+  const resolveTargetEventId = () => {
+    const headerMatch = draft.trim().match(DRAFT_EVENT_HEADER_REGEX);
+    const scopedId = headerMatch ? `E${headerMatch[1]}` : null;
+    if (scopedId && events.some((e) => e.id === scopedId)) {
+      return scopedId;
     }
-    // If draft has an explicit scoped header E#:
-    const headerMatch = draft.trim().match(/^E([1-9]\d*):/);
-    if (headerMatch) {
-      return `E${headerMatch[1]}`;
-    }
-    // If intent has at most 1 event (or 0 events):
-    if (events.length <= 1) {
-      return 'E1';
+    if (events.length === 1) {
+      return events[0].id;
     }
     return null;
   };
@@ -61,16 +58,16 @@ const QueryComposer = ({
   const lastAttachTimeRef = useRef(0);
 
   const handleAttach = (file) => {
-    if (!file) return;
+    if (!file || !canAttach) return;
     const now = Date.now();
-    if (now - lastAttachTimeRef.current < 300) {
+    if (now - lastAttachTimeRef.current < ATTACH_DEBOUNCE_MS) {
       return;
     }
     lastAttachTimeRef.current = now;
 
-    const targetId = resolveTargetEventId(file);
+    const targetId = resolveTargetEventId();
     if (targetId) {
-      onAttachImage?.(file, targetId);
+      onAttachImage?.(targetId, file);
     } else {
       setPendingImageFile(file);
     }
@@ -114,19 +111,17 @@ const QueryComposer = ({
 
   const handleSelectEventTarget = (eventId) => {
     if (pendingImageFile) {
-      onAttachImage?.(pendingImageFile, eventId);
+      onAttachImage?.(eventId, pendingImageFile);
       setPendingImageFile(null);
     }
   };
 
-  // Determine dynamic submit button label.
-  // Legacy /llm-rewrite, patch_events, and global_rewrite paths are removed;
-  // the composer only supports NL Ask/Feedback and image attachment.
-  let effectiveSubmitLabel = submitLabel;
-  if (isSearching) {
+  const hasDraft = draft.trim().length > 0;
+  let effectiveSubmitLabel = hasDraft || events.length === 0 ? submitLabel : searchLabel;
+  if (isHypothesizing) {
+    effectiveSubmitLabel = 'Analyzing…';
+  } else if (isSearching) {
     effectiveSubmitLabel = 'Searching…';
-  } else if (baseIntent && submitLabel === 'Search') {
-    effectiveSubmitLabel = 'Feedback';
   }
 
   return (
@@ -134,55 +129,6 @@ const QueryComposer = ({
       className="kis-query-composer"
       data-testid="kis-query-composer"
     >
-      {selectedContext && (
-        <div className="kis-composer-context-bar" data-testid="kis-composer-context-bar">
-          <span className="feedback-chip chip-context">
-            Context: {selectedContext.eventId || selectedContext.resultId || 'Selected item'}
-            {onClearContext && (
-              <button
-                type="button"
-                className="kis-context-clear-btn"
-                onClick={onClearContext}
-                aria-label="Clear selected context"
-              >
-                ×
-              </button>
-            )}
-          </span>
-        </div>
-      )}
-
-      {hasStagedImages && (
-        <div className="kis-composer-staged-strip" data-testid="kis-composer-staged-strip">
-          {Object.entries(stagedImages || {}).flatMap(([eventId, images]) =>
-            (images || []).map((img, idx) => {
-              const assetId = img.asset_id || img.id;
-              return (
-                <div key={assetId || `${eventId}-${idx}`} className="kis-composer-staged-item">
-                  <img
-                    src={kisImageAssetUrl(assetId)}
-                    alt={img.file_name || assetId || 'Attached reference image'}
-                    className="kis-composer-staged-thumb"
-                  />
-                  <span className="kis-composer-staged-badge">{eventId}</span>
-                  {onRemoveImage && (
-                    <button
-                      type="button"
-                      className="kis-composer-staged-remove"
-                      onClick={() => onRemoveImage(eventId, assetId)}
-                      aria-label={`Remove image ${assetId} from ${eventId}`}
-                      title={`Remove image from ${eventId}`}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
-
       {pendingImageFile && (
         <div className="kis-attach-target-chooser" role="region" aria-label="Event target chooser">
           <span className="kis-chooser-label">Attach image to:</span>
@@ -208,23 +154,6 @@ const QueryComposer = ({
         </div>
       )}
 
-      {preview && (
-        <div className="kis-composer-preview-bar">
-          {preview.kind === 'feedback' && (
-            <span className="kis-preview-badge kis-preview-feedback">
-              {selectedContext?.eventId
-                ? `Will refine ${selectedContext.eventId} via AI Feedback`
-                : 'Will refine events via AI Feedback'}
-            </span>
-          )}
-          {preview.error && (
-            <span className="kis-preview-error" role="alert">
-              ⚠️ {preview.error}
-            </span>
-          )}
-        </div>
-      )}
-
       <div className="kis-composer-textarea-wrapper">
         <textarea
           ref={textareaRef}
@@ -236,7 +165,7 @@ const QueryComposer = ({
           placeholder={placeholder}
           onFocus={onFocus}
           onBlur={onBlur}
-          disabled={isSearching || disabled}
+          disabled={isBusy || disabled}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
         />
@@ -244,7 +173,11 @@ const QueryComposer = ({
 
       <div className="kis-composer-controls">
         <div className="kis-composer-left-actions">
-          <label className="btn-secondary btn-sm kis-attach-label" htmlFor="kis-attach-file">
+          <label
+            className="btn-secondary btn-sm kis-attach-label"
+            htmlFor="kis-attach-file"
+            title={events.length > 0 ? 'Attach a reference image to an event' : 'Create events before attaching images'}
+          >
             <svg
               width="12"
               height="12"
@@ -269,7 +202,7 @@ const QueryComposer = ({
               aria-label="Attach image"
               style={{ display: 'none' }}
               onChange={handleFileInputChange}
-              disabled={isSearching || disabled}
+              disabled={!canAttach}
             />
           </label>
         </div>
@@ -279,7 +212,7 @@ const QueryComposer = ({
           <button
             type="button"
             className="btn-primary kis-chat-send-btn"
-            disabled={isSearching || disabled || (!draft.trim() && !events.length && !hasStagedImages)}
+            disabled={isBusy || disabled || (!hasDraft && !events.length)}
             onClick={onSubmit}
           >
             <svg

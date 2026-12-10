@@ -1,12 +1,11 @@
 import React from 'react';
-import { kisImageAssetUrl } from '../../../api/kis';
 
 /**
- * Present one committed or staged multimodal event with thumbnails and scoped actions.
+ * Present one local event (`{ id, text, images: [{ id, dataUrl }] }`) with its
+ * reference-image thumbnails and scoped actions.
  */
 const EventCard = ({
   event,
-  stagedImages = [],
   onEdit,
   onAddImage,
   onRemoveImage,
@@ -16,7 +15,7 @@ const EventCard = ({
 }) => {
   if (!event) return null;
 
-  const allImages = [...(event.images || []), ...stagedImages];
+  const images = event.images || [];
 
   return (
     <article
@@ -34,41 +33,26 @@ const EventCard = ({
     >
       <div className="kis-event-card-header">
         <span className="kis-event-id-badge">{event.id}</span>
-        {event.origin && (
-          <span className={`kis-event-origin-badge kis-origin-${event.origin}`}>
-            {event.origin === 'source' ? 'Source' : event.origin === 'user_override' ? 'Edited' : event.origin === 'user_added' ? 'Added' : event.origin}
-          </span>
-        )}
-        {event.source_provenance && (
-          <span
-            className="kis-event-provenance-info"
-            title={`Characters ${event.source_provenance.start_char}..${event.source_provenance.end_char} in query`}
-          >
-            [{event.source_provenance.start_char}:{event.source_provenance.end_char}]
-          </span>
-        )}
         {event.text && <span className="kis-event-text">{event.text}</span>}
       </div>
 
-      {allImages.length > 0 && (
+      {images.length > 0 && (
         <div className="kis-event-images">
-          {allImages.map((img, idx) => {
-            const assetId = img.asset_id || img.id;
-            const key = assetId || `img-${idx}`;
+          {images.map((img) => {
             return (
-              <div key={key} className="kis-event-image-item">
+              <div key={img.id} className="kis-event-image-item">
                 <img
-                  src={kisImageAssetUrl(assetId)}
-                  alt={img.file_name || assetId || 'Event reference image'}
+                  src={img.dataUrl}
+                  alt={`Reference ${img.id}`}
                   className="kis-event-thumbnail"
                 />
                 <button
                   type="button"
                   className="kis-event-remove-image-btn"
-                  aria-label={`Remove image ${img.file_name || assetId}`}
+                  aria-label={`Remove image ${img.id}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onRemoveImage?.(event.id, assetId);
+                    onRemoveImage?.(event.id, img.id);
                   }}
                   disabled={disabled}
                 >
